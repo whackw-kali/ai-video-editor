@@ -1,0 +1,66 @@
+# ============================================================
+# 信息卡动态配置文件 - 直接编辑此文件即可自定义所有卡片
+# 无需修改任何代码，运行时自动加载
+# ============================================================
+
+# 全局高亮关键词（字幕中自动青色高亮）
+highlight_keywords:
+  - GPT
+  - AI
+  - 生日快乐
+
+cards:
+  # ── 大标题卡（type: title）──────────────────────────────
+  - type: title
+    big_title: "看看 GPT\n怎么成为\n剪辑师"
+    highlight_words:
+      - 剪辑师
+    label: "Tutorial starts here"
+    description: "从自然语言到完整时间线，下一段直接进入方法。"
+    start_time: 0.0
+    end_time: 5.0
+    side: left
+    # 动画：淡入 0.5s，淡出 0.3s
+    fade_in: 0.5
+    fade_out: 0.3
+
+  # ── 多张小信息卡（type: info）────────────────────────────
+  - type: info
+    title: "第一层：字幕节奏"
+    subtitle: "精准贴合讲述内容"
+    start_time: 5.0
+    end_time: 12.0
+    side: auto    # auto = 人脸检测决定
+    fade_in: 0.4
+    fade_out: 0.3
+
+  - type: info
+    title: "第二层：重点标题"
+    subtitle: "只服务关键理解点"
+    start_time: 5.0
+    end_time: 12.0
+    side: auto
+    fade_in: 0.6   # 错开淡入时间，形成级联效果
+    fade_out: 0.3
+
+  - type: info
+    title: "第三层：画面调度"
+    subtitle: "人物与信息形成平衡"
+    start_time: 5.0
+    end_time: 12.0
+    side: auto
+    fade_in: 0.8
+    fade_out: 0.3
+
+  # ── NEXT 型小卡 ──────────────────────────────────────────
+  - type: info
+    title: "准备好你的 GPT"
+    subtitle: "从这一刻开始，进入真正的操作演示。"
+    label: "NEXT"
+    highlight_words:
+      - GPT
+    start_time: 12.0
+    end_time: 18.0
+    side: left
+    fade_in: 0.5
+    fade_out: 0.4
