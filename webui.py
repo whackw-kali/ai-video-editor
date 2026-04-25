@@ -298,6 +298,183 @@ def process_video(
     return output_path, msg
 
 
+def build_timeline_html(cards_json: str, duration: float) -> str:
+    """生成可交互时间轴 HTML，支持拖拽调整信息卡时间"""
+    try:
+        data = json.loads(cards_json) if cards_json.strip() else {}
+        cards = data.get("cards", [])
+    except Exception:
+        cards = []
+
+    duration = max(float(duration), 10.0)
+    cards_json_escaped = json.dumps(cards).replace("'", "\\'").replace("</", "<\\/")
+
+    CARD_COLORS = {
+        "title": "#00d4ff",
+        "info":  "#4a9eff",
+    }
+
+    card_blocks_html = ""
+    for i, c in enumerate(cards):
+        ctype  = c.get("type", "info")
+        start  = float(c.get("start_time", 0))
+        end    = float(c.get("end_time", start + 5))
+        color  = CARD_COLORS.get(ctype, "#4a9eff")
+        title  = c.get("big_title", c.get("title", f"卡片 {i+1}")).replace('"', '&quot;').split("\n")[0]
+        left_pct  = start / duration * 100
+        width_pct = max((end - start) / duration * 100, 0.5)
+        card_blocks_html += f"""
+        <div class="tl-card" data-idx="{i}" data-start="{start}" data-end="{end}"
+             style="left:{left_pct:.3f}%;width:{width_pct:.3f}%;background:{color};"
+             title="{title}  {start}s → {end}s">
+          <div class="tl-card-label">{title}</div>
+          <div class="tl-handle tl-handle-l" data-idx="{i}" data-side="left"></div>
+          <div class="tl-handle tl-handle-r" data-idx="{i}" data-side="right"></div>
+        </div>"""
+
+    # 时间刻度
+    tick_step = max(5, int(duration / 10 / 5) * 5)
+    ticks_html = ""
+    t = 0
+    while t <= duration:
+        pct = t / duration * 100
+        ticks_html += f'<div class="tl-tick" style="left:{pct:.2f}%"><span>{int(t)}s</span></div>'
+        t += tick_step
+
+    html = f"""
+<div id="tl-root" style="font-family:sans-serif;background:#0f0f14;border-radius:10px;padding:14px;color:#eee;">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+    <span style="font-size:13px;color:#888;">⏱ 拖拽卡片边缘调整时间，拖拽主体移动位置</span>
+    <span style="font-size:12px;color:#00d4ff;">总时长 {duration:.0f}s</span>
+  </div>
+
+  <div id="tl-bar" style="position:relative;height:54px;background:#1a1a24;border-radius:6px;overflow:visible;cursor:default;">
+    {ticks_html}
+    {card_blocks_html}
+    <div id="tl-cursor" style="position:absolute;top:0;bottom:0;width:2px;background:#ff4466;pointer-events:none;display:none;"></div>
+  </div>
+
+  <div id="tl-info" style="margin-top:8px;font-size:12px;color:#aaa;min-height:18px;"></div>
+</div>
+
+<style>
+.tl-tick{{position:absolute;top:0;bottom:0;border-left:1px solid #333;pointer-events:none;}}
+.tl-tick span{{position:absolute;bottom:2px;left:3px;font-size:10px;color:#555;white-space:nowrap;}}
+.tl-card{{position:absolute;top:8px;height:38px;border-radius:4px;opacity:.85;transition:opacity .1s;
+  box-sizing:border-box;border:1px solid rgba(255,255,255,.2);overflow:hidden;cursor:grab;user-select:none;min-width:6px;}}
+.tl-card:hover{{opacity:1;z-index:10;}}
+.tl-card-label{{font-size:11px;color:#fff;padding:3px 18px 0 6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}}
+.tl-handle{{position:absolute;top:0;bottom:0;width:8px;background:rgba(255,255,255,.25);cursor:ew-resize;}}
+.tl-handle-l{{left:0;border-radius:4px 0 0 4px;}}
+.tl-handle-r{{right:0;border-radius:0 4px 4px 0;}}
+</style>
+
+<script>
+(function(){{
+  const duration = {duration};
+  let cards = {cards_json_escaped};
+  const bar = document.getElementById('tl-bar');
+  const info = document.getElementById('tl-info');
+  if (!bar) return;
+
+  let drag = null;   // {{idx, side, startX, origStart, origEnd, barW}}
+
+  function pxToSec(px, barW){{ return px / barW * duration; }}
+
+  function clamp(v, lo, hi){{ return Math.max(lo, Math.min(hi, v)); }}
+
+  function formatTime(s){{ return s.toFixed(1) + 's'; }}
+
+  function syncToGradio(){{
+    // 写入隐藏 textbox（供 Python 读取）
+    const selector = '#tl-sync-box textarea, #tl-sync-box input';
+    const el = document.querySelector(selector);
+    if (el){{
+      el.value = JSON.stringify(cards);
+      el.dispatchEvent(new Event('input', {{bubbles:true}}));
+    }}
+    info.textContent = '✅ 已更新 — 点击「↑ 同步到编辑器」写回 JSON';
+  }}
+
+  bar.addEventListener('mousedown', function(e){{
+    const card = e.target.closest('.tl-card');
+    if (!card) return;
+    const idx = parseInt(card.dataset.idx);
+    const isHandle = e.target.classList.contains('tl-handle');
+    const side = isHandle ? e.target.dataset.side : 'move';
+    const barW = bar.getBoundingClientRect().width;
+    drag = {{
+      idx, side,
+      startX: e.clientX,
+      origStart: cards[idx].start_time,
+      origEnd:   cards[idx].end_time,
+      barW,
+    }};
+    bar.style.cursor = side === 'move' ? 'grabbing' : 'ew-resize';
+    e.preventDefault();
+  }});
+
+  document.addEventListener('mousemove', function(e){{
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    const dSec = pxToSec(dx, drag.barW);
+    const c = cards[drag.idx];
+    const minDur = 0.5;
+
+    if (drag.side === 'left'){{
+      c.start_time = clamp(drag.origStart + dSec, 0, drag.origEnd - minDur);
+    }} else if (drag.side === 'right'){{
+      c.end_time = clamp(drag.origEnd + dSec, drag.origStart + minDur, duration);
+    }} else {{
+      const dur = drag.origEnd - drag.origStart;
+      c.start_time = clamp(drag.origStart + dSec, 0, duration - dur);
+      c.end_time   = c.start_time + dur;
+    }}
+
+    // 实时更新卡片位置
+    const el = bar.querySelector('[data-idx="' + drag.idx + '"].tl-card');
+    if (el){{
+      el.style.left  = (c.start_time / duration * 100) + '%';
+      el.style.width = Math.max((c.end_time - c.start_time) / duration * 100, 0.5) + '%';
+      el.title = (el.querySelector('.tl-card-label').textContent) + '  ' +
+                 formatTime(c.start_time) + ' → ' + formatTime(c.end_time);
+    }}
+    info.textContent = '卡片 ' + (drag.idx+1) + ': ' + formatTime(c.start_time) + ' → ' + formatTime(c.end_time);
+  }});
+
+  document.addEventListener('mouseup', function(){{
+    if (drag){{
+      bar.style.cursor = 'default';
+      // 四舍五入到0.1s
+      const c = cards[drag.idx];
+      c.start_time = Math.round(c.start_time * 10) / 10;
+      c.end_time   = Math.round(c.end_time   * 10) / 10;
+      syncToGradio();
+      drag = null;
+    }}
+  }});
+}})();
+</script>
+"""
+    return html
+
+
+def timeline_sync_to_editor(sync_value: str, cards_json: str) -> str:
+    """将时间轴拖拽结果同步回 JSON 编辑器"""
+    if not sync_value or not sync_value.strip():
+        return cards_json
+    try:
+        new_cards = json.loads(sync_value)
+        try:
+            existing = json.loads(cards_json)
+        except Exception:
+            existing = {}
+        existing["cards"] = new_cards
+        return json.dumps(existing, ensure_ascii=False, indent=2)
+    except Exception:
+        return cards_json
+
+
 def preview_cards_json(cards_json: str) -> str:
     """解析 JSON，返回卡片摘要供预览"""
     try:
@@ -391,13 +568,40 @@ with gr.Blocks(
                     elem_classes=["card-editor"],
                 )
                 with gr.Row():
-                    preview_btn = gr.Button("👁 预览卡片列表", size="sm")
+                    preview_btn     = gr.Button("👁 预览卡片列表", size="sm")
                     clear_cards_btn = gr.Button("🗑 清空卡片", size="sm")
                 cards_preview = gr.Textbox(
-                    label="卡片预览", lines=5, interactive=False
+                    label="卡片预览", lines=4, interactive=False
                 )
                 preview_btn.click(preview_cards_json, cards_editor, cards_preview)
                 clear_cards_btn.click(lambda: "{}", None, cards_editor)
+
+            # ── 可视化时间轴 ──────────────────────────────────────
+            with gr.Accordion("🎞 可视化时间轴（拖拽调整卡片时间）", open=False):
+                gr.Markdown("*填写视频总时长后点击「渲染时间轴」，拖拽卡片边缘或主体调整时间，完成后点击「同步到编辑器」*")
+                with gr.Row():
+                    timeline_duration = gr.Number(
+                        value=60, label="视频总时长（秒）", precision=1, minimum=5
+                    )
+                    render_tl_btn = gr.Button("🎞 渲染时间轴", size="sm")
+                    apply_tl_btn  = gr.Button("↑ 同步到编辑器", size="sm", variant="primary")
+
+                timeline_html = gr.HTML(
+                    value="<div style='color:#666;padding:10px;'>点击「渲染时间轴」加载</div>"
+                )
+                # 隐藏 textbox：JS 拖拽结果写入此处，Python 读取后同步到 cards_editor
+                tl_sync_box = gr.Textbox(value="", visible=False, elem_id="tl-sync-box")
+
+                render_tl_btn.click(
+                    fn=build_timeline_html,
+                    inputs=[cards_editor, timeline_duration],
+                    outputs=[timeline_html],
+                )
+                apply_tl_btn.click(
+                    fn=timeline_sync_to_editor,
+                    inputs=[tl_sync_box, cards_editor],
+                    outputs=[cards_editor],
+                )
 
             # ── 自动配乐 ──────────────────────────────────────────
             with gr.Accordion("🎵 自动配乐（MiniMax Music 2.6）", open=False, elem_classes=["ai-section"]):
