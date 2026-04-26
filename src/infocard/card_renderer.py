@@ -163,6 +163,10 @@ class InfoCardRenderer:
                 s[key] = self.brand_color
         return s
 
+    def _blend_color(self, base: tuple[int, int, int], target: tuple[int, int, int], amount: float) -> tuple[int, int, int]:
+        amount = max(0.0, min(1.0, float(amount)))
+        return tuple(int(round(base[i] + (target[i] - base[i]) * amount)) for i in range(3))
+
     def _parse_color(self, value, fallback: tuple[int, int, int]) -> tuple[int, int, int]:
         if isinstance(value, (list, tuple)) and len(value) >= 3:
             return tuple(int(v) for v in value[:3])
@@ -174,6 +178,55 @@ class InfoCardRenderer:
                 except ValueError:
                     return fallback
         return fallback
+
+    def _draw_card_surface(self, draw, rect, radius: int, alpha: float, style: dict, border_width: int,
+                           layer: str = "structure", accent_side: str | None = None):
+        x1, y1, x2, y2 = rect
+        shadow_alpha = int((82 if layer == "trigger" else 62) * alpha)
+        shadow_rect = [x1 + 5, y1 + 8, x2 + 5, y2 + 8]
+        draw.rounded_rectangle(shadow_rect, radius=radius + 2, fill=(6, 8, 14, shadow_alpha))
+
+        bg_main = self._blend_color(style["bg"], (255, 255, 255), 0.03 if layer == "trigger" else 0.015)
+        draw.rounded_rectangle(rect, radius=radius, fill=(*bg_main, int(255 * alpha)))
+
+        top_h = max(26, int((y2 - y1) * (0.18 if layer == "trigger" else 0.14)))
+        gloss_color = self._blend_color(style["accent"], (255, 255, 255), 0.55)
+        draw.rounded_rectangle(
+            [x1 + 1, y1 + 1, x2 - 1, min(y2 - 1, y1 + top_h)],
+            radius=max(6, radius - 2),
+            fill=(*gloss_color, int((42 if layer == "trigger" else 28) * alpha)),
+        )
+
+        inner_border = self._blend_color(style["border"], (255, 255, 255), 0.28)
+        if border_width > 0:
+            draw.rounded_rectangle(
+                rect,
+                radius=radius,
+                outline=(*inner_border, int(205 * alpha)),
+                width=border_width,
+            )
+            draw.rounded_rectangle(
+                [x1 + 1, y1 + 1, x2 - 1, y2 - 1],
+                radius=max(4, radius - 1),
+                outline=(255, 255, 255, int(18 * alpha)),
+                width=1,
+            )
+
+        if accent_side == "left":
+            accent_w = 6
+            accent = self._blend_color(style["accent"], (255, 255, 255), 0.08)
+            draw.rounded_rectangle(
+                [x1, y1 + radius // 2, x1 + accent_w, y2 - radius // 2],
+                radius=accent_w // 2 + 1,
+                fill=(*accent, int(255 * alpha)),
+            )
+        elif accent_side == "top":
+            accent = self._blend_color(style["accent"], (255, 255, 255), 0.15)
+            draw.rounded_rectangle(
+                [x1 + 14, y1 + 10, x1 + min(120, (x2 - x1) * 0.38), y1 + 15],
+                radius=3,
+                fill=(*accent, int(235 * alpha)),
+            )
 
     def _template(self, card: InfoCard) -> dict:
         name = (getattr(card, "template", "") or "").strip()
@@ -709,11 +762,8 @@ class InfoCardRenderer:
         draw  = ImageDraw.Draw(layer)
 
         rect = [x, y, x + self.card_w, y + card_h]
-        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
-        if m["border_width"] > 0:
-            draw.rounded_rectangle(rect, radius=m["radius"],
-                                   outline=(*s["border"], int(230 * alpha)),
-                                   width=m["border_width"])
+        self._draw_card_surface(draw, rect, m["radius"], ba / 255.0, s, m["border_width"],
+                                layer=getattr(card, "layer", "structure"), accent_side="top")
 
         tx = x + m["padding_x"]
         ty = y + m["padding_y"]
@@ -795,14 +845,8 @@ class InfoCardRenderer:
         draw = ImageDraw.Draw(layer)
 
         rect = [x, y, x + self.card_w, y + card_h]
-        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
-        if m["border_width"] > 0:
-            draw.rounded_rectangle(
-                rect,
-                radius=m["radius"],
-                outline=(*s["border"], int(230 * alpha)),
-                width=m["border_width"],
-            )
+        self._draw_card_surface(draw, rect, m["radius"], ba / 255.0, s, m["border_width"],
+                                layer="trigger", accent_side="top")
 
         tx = x + m["padding_x"]
         ty = y + m["padding_y"]
@@ -914,14 +958,8 @@ class InfoCardRenderer:
         draw = ImageDraw.Draw(layer)
 
         rect = [x, y, x + self.card_w, y + card_h]
-        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
-        if m["border_width"] > 0:
-            draw.rounded_rectangle(
-                rect,
-                radius=m["radius"],
-                outline=(*s["border"], int(230 * alpha)),
-                width=m["border_width"],
-            )
+        self._draw_card_surface(draw, rect, m["radius"], ba / 255.0, s, m["border_width"],
+                                layer=getattr(card, "layer", "structure"), accent_side="top")
 
         tx = x + m["padding_x"]
         ty = y + m["padding_y"]
@@ -1020,7 +1058,8 @@ class InfoCardRenderer:
         draw  = ImageDraw.Draw(layer)
 
         rect = [x, y, x + self.card_w, y + card_h]
-        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
+        self._draw_card_surface(draw, rect, m["radius"], ba / 255.0, s, 0,
+                                layer=getattr(card, "layer", "structure"), accent_side=None)
         # 左侧粗竖线装饰
         bar_x = x + 1 if m["border_width"] > 0 else x
         draw.rectangle([bar_x, y + 6, bar_x + m["quote_bar_width"], y + card_h - 6],
@@ -1069,11 +1108,8 @@ class InfoCardRenderer:
         draw  = ImageDraw.Draw(layer)
 
         rect = [x, y, x + self.card_w, y + card_h]
-        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
-        if m["border_width"] > 0:
-            draw.rounded_rectangle(rect, radius=m["radius"],
-                                   outline=(*s["accent"], int(230 * alpha)),
-                                   width=m["border_width"])
+        self._draw_card_surface(draw, rect, m["radius"], ba / 255.0, s, m["border_width"],
+                                layer=getattr(card, "layer", "structure"), accent_side="top")
 
         tx = x + m["padding_x"]
         ty = y + m["padding_y"]
@@ -1126,7 +1162,8 @@ class InfoCardRenderer:
         draw  = ImageDraw.Draw(layer)
 
         rect = [x, y, x + self.card_w, y + card_h]
-        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
+        self._draw_card_surface(draw, rect, m["radius"], ba / 255.0, s, 0,
+                                layer=getattr(card, "layer", "structure"), accent_side="left")
         # 粗左边框（8px 强调）
         draw.rectangle([x, y + m["radius"], x + m["highlight_bar_width"], y + card_h - m["radius"]],
                        fill=(*s["accent"], int(255 * alpha)))
@@ -1195,11 +1232,8 @@ class InfoCardRenderer:
         draw  = ImageDraw.Draw(layer)
 
         rect = [x, y, x + self.card_w, y + card_h]
-        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
-        if m["border_width"] > 0:
-            draw.rounded_rectangle(rect, radius=m["radius"],
-                                   outline=(*s["border"], int(230 * alpha)),
-                                   width=m["border_width"])
+        self._draw_card_surface(draw, rect, m["radius"], ba / 255.0, s, m["border_width"],
+                                layer=getattr(card, "layer", "structure"), accent_side="top")
 
         tx = x + m["padding_x"]
         ty = y + m["padding_y"]
@@ -1277,11 +1311,17 @@ class InfoCardRenderer:
             total_h += desc_h + 12
             max_w = max(max_w, desc_w)
 
-        panel = [x - 18, y - 14, x + max_w + 26, y + total_h + 10]
-        draw.rounded_rectangle(panel, radius=24, fill=(10, 14, 22, int(138 * alpha)))
-        draw.rounded_rectangle(panel, radius=24, outline=(*s["accent"], int(70 * alpha)), width=1)
-        draw.rectangle([panel[0] + 16, panel[1] + 16, panel[0] + 92, panel[1] + 20],
-                       fill=(*s["accent"], int(190 * alpha)))
+        panel = [x - 22, y - 18, x + max_w + 34, y + total_h + 18]
+        draw.rounded_rectangle([panel[0] + 8, panel[1] + 10, panel[2] + 8, panel[3] + 10],
+                               radius=28, fill=(6, 10, 16, int(72 * alpha)))
+        draw.rounded_rectangle(panel, radius=28, fill=(10, 14, 22, int(168 * alpha)))
+        draw.rounded_rectangle([panel[0] + 1, panel[1] + 1, panel[2] - 1, panel[3] - 1],
+                               radius=27, outline=(255, 255, 255, int(20 * alpha)), width=1)
+        draw.rounded_rectangle(panel, radius=28, outline=(*s["accent"], int(84 * alpha)), width=1)
+        draw.rounded_rectangle([panel[0] + 18, panel[1] + 16, panel[0] + 118, panel[1] + 22],
+                               radius=3, fill=(*s["accent"], int(220 * alpha)))
+        draw.rounded_rectangle([panel[0] + 18, panel[1] + 26, panel[2] - 18, min(panel[3] - 18, panel[1] + 78)],
+                               radius=18, fill=(*self._blend_color(s["accent"], (255, 255, 255), 0.5), int(18 * alpha)))
 
         if card.label:
             _draw(draw, (x, y), card.label, fonts["label"],
