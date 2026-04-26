@@ -27,6 +27,18 @@ def run_test():
     compare_card = InfoCard(title="两者对比", style="list", layer="structure", items=["iPhone vs Android"])
     assert auto_match_templates([compare_card])[0].template == "compare_card"
 
+    company_card = InfoCard(title="字节跳动", style="highlight", layer="trigger", items=["中国互联网公司", "短视频平台"])
+    assert auto_match_templates([company_card])[0].template == "company_card"
+
+    concept_card = InfoCard(title="延迟满足", style="highlight", layer="trigger", items=["一种长期主义理念"])
+    assert auto_match_templates([concept_card])[0].template == "concept_card"
+
+    book_card = InfoCard(title="《穷查理宝典》", style="highlight", layer="trigger", items=["查理·芒格思想集"])
+    assert auto_match_templates([book_card])[0].template == "book_card"
+
+    place_card = InfoCard(title="硅谷", style="highlight", layer="trigger", items=["美国科技创新中心"])
+    assert auto_match_templates([place_card])[0].template == "place_card"
+
     presets = load_style_presets()
     business = presets["business"]
     business_card = InfoCard(title="经营策略", style="list", layer="structure", theme="default")

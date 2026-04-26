@@ -1,0 +1,27 @@
+name: book_card
+style: quote
+font_preset: education
+animation_preset: quote_build
+surface:
+  alpha: 0.89
+  radius: 22
+  border_width: 0
+spacing:
+  padding_x: 28
+  padding_y: 22
+quote:
+  accent_bar_width: 5
+  separator_alpha: 100
+badge:
+  shape: pill
+  prefix: "📘 "
+trigger_badge:
+  alpha: 214
+  prefix: "📘 "
+title:
+  font_scale: 1.03
+subtitle:
+  show: true
+  font_scale: 0.82
+  alpha: 0.72
+

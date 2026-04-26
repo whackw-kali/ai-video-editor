@@ -1,0 +1,25 @@
+name: place_card
+style: highlight
+font_preset: tech
+animation_preset: directional_slide
+surface:
+  alpha: 0.84
+  radius: 18
+  border_width: 1
+spacing:
+  padding_x: 24
+  padding_y: 18
+  label_gap: 6
+  title_gap: 10
+  item_gap: 6
+highlight:
+  accent_bar_width: 8
+badge:
+  shape: pill
+  prefix: "📍 "
+trigger_badge:
+  alpha: 220
+  prefix: "📍 "
+title:
+  max_lines: 1
+  font_scale: 1.02

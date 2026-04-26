@@ -20,6 +20,17 @@ PERSON_MARKERS = (
 COMPANY_MARKERS = (
     "公司", "平台", "集团", "品牌", "企业", "组织", "产品", "app", "应用",
 )
+BOOK_MARKERS = (
+    "书", "本书", "这本书", "一书", "著作", "作品", "选集", "宝典", "传", "回忆录",
+    "《", "》",
+)
+PLACE_MARKERS = (
+    "北京", "上海", "深圳", "杭州", "广州", "美国", "中国", "欧洲", "亚洲",
+    "硅谷", "城市", "国家", "地区", "地图", "地址", "地点", "现场",
+)
+CONCEPT_MARKERS = (
+    "主义", "模型", "理论", "概念", "范式", "框架", "思维", "理念", "方法", "心法",
+)
 COMPARE_MARKERS = (
     "对比", "vs", "versus", "比较", "优劣", "区别", "差异", "相比",
     "前者", "后者", "一方面", "另一方面",
@@ -81,6 +92,14 @@ def choose_template_for_card(card: InfoCard, style_preset: dict | None = None) -
         return "steps_minimal" if layer == "trigger" else "knowledge_board"
     if family in ("person",):
         return "person_card"
+    if family in ("company",):
+        return "company_card"
+    if family in ("book",):
+        return "book_card"
+    if family in ("place",):
+        return "place_card"
+    if family in ("concept",):
+        return "concept_card"
     if family in ("compare",):
         return "compare_card"
 
@@ -105,12 +124,18 @@ def infer_card_family(card: InfoCard) -> str:
         return "quote"
     if getattr(card, "style", "") == "steps" or _contains_any(text, STEP_MARKERS):
         return "step"
+    if _contains_any(text, BOOK_MARKERS):
+        return "book"
     if _contains_any(text, COMPARE_MARKERS):
         return "compare"
     if _contains_any(text, PERSON_MARKERS):
         return "person"
     if _contains_any(text, COMPANY_MARKERS):
         return "company"
+    if _contains_any(text, PLACE_MARKERS):
+        return "place"
+    if _contains_any(text, CONCEPT_MARKERS):
+        return "concept"
     return "default"
 
 

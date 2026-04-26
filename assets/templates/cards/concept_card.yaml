@@ -1,0 +1,26 @@
+name: concept_card
+style: highlight
+font_preset: education
+animation_preset: soft_fade
+surface:
+  alpha: 0.88
+  radius: 18
+  border_width: 1
+spacing:
+  padding_x: 26
+  padding_y: 20
+  label_gap: 7
+  title_gap: 10
+  item_gap: 6
+highlight:
+  accent_bar_width: 8
+badge:
+  shape: pill
+  prefix: "✳ "
+trigger_badge:
+  alpha: 220
+  prefix: "✳ "
+title:
+  max_lines: 1
+  font_scale: 1.03
+
