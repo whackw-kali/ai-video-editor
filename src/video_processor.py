@@ -34,6 +34,65 @@ class VideoProcessor:
         self.output_cfg = config.get("output", {})
 
     @staticmethod
+    def _resolve_canvas_size(src_w: int, src_h: int, platform: str) -> tuple[int, int]:
+        """
+        根据平台计算实际渲染画布尺寸。
+        youtube: 保持原尺寸
+        douyin: 以原视频短边作为竖屏宽度，生成 9:16 画布
+        wechat: 以原视频短边作为竖屏宽度，生成 6:7 画布（视频号常用）
+        instagram: 以原视频短边生成 1:1 画布
+        """
+        if not platform or platform == "youtube":
+            return src_w, src_h
+
+        short_edge = min(src_w, src_h)
+        if platform == "douyin":
+            return short_edge, int(round(short_edge * 16 / 9))
+        if platform == "wechat":
+            return short_edge, int(round(short_edge * 7 / 6))
+        if platform == "instagram":
+            return short_edge, short_edge
+        return src_w, src_h
+
+    @staticmethod
+    def _compose_platform_canvas(
+        frame: np.ndarray,
+        platform: str,
+        target_w: int,
+        target_h: int,
+    ) -> np.ndarray:
+        """
+        先把原画面合成为目标平台画布，再在这个画布上渲染字幕和卡片。
+        这样平台选择会真实影响布局，而不是最后再裁剪一次。
+        """
+        if not platform or platform == "youtube":
+            return frame
+
+        src_h, src_w = frame.shape[:2]
+
+        # 背景层：放大到覆盖目标画布，再模糊
+        bg_scale = max(target_w / src_w, target_h / src_h)
+        bg_w = max(1, int(round(src_w * bg_scale)))
+        bg_h = max(1, int(round(src_h * bg_scale)))
+        bg = cv2.resize(frame, (bg_w, bg_h), interpolation=cv2.INTER_LINEAR)
+        x0 = max(0, (bg_w - target_w) // 2)
+        y0 = max(0, (bg_h - target_h) // 2)
+        bg = bg[y0:y0 + target_h, x0:x0 + target_w]
+        bg = cv2.GaussianBlur(bg, (0, 0), sigmaX=18, sigmaY=18)
+
+        # 前景层：完整保留原画面，按比例缩放后居中
+        fg_scale = min(target_w / src_w, target_h / src_h)
+        fg_w = max(1, int(round(src_w * fg_scale)))
+        fg_h = max(1, int(round(src_h * fg_scale)))
+        fg = cv2.resize(frame, (fg_w, fg_h), interpolation=cv2.INTER_LINEAR)
+
+        canvas = bg.copy()
+        fx = (target_w - fg_w) // 2
+        fy = (target_h - fg_h) // 2
+        canvas[fy:fy + fg_h, fx:fx + fg_w] = fg
+        return canvas
+
+    @staticmethod
     def _resolve_new_card_side(card, face_side: str, gesture_side: str | None) -> str:
         """
         为首帧出现的新卡片决定侧位。
@@ -276,7 +335,7 @@ class VideoProcessor:
         highlight_keywords: list[str] = None,
         progress_callback=None,
         brand_color: tuple = None,       # (R,G,B) 品牌自定义主色
-        output_platform: str = "youtube",  # youtube(16:9) / douyin(9:16) / instagram(1:1)
+        output_platform: str = "youtube",  # youtube(16:9) / douyin(9:16) / wechat(6:7) / instagram(1:1)
     ):
         input_path  = str(input_path)
         output_path = str(output_path)
@@ -290,11 +349,16 @@ class VideoProcessor:
         total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
         w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        print(f"[VideoProcessor] {w}x{h} @ {fps:.1f}fps，共 {total_frames} 帧")
+        render_w, render_h = self._resolve_canvas_size(w, h, output_platform)
+        print(
+            f"[VideoProcessor] 源视频 {w}x{h} @ {fps:.1f}fps，共 {total_frames} 帧"
+        )
+        if (render_w, render_h) != (w, h):
+            print(f"[VideoProcessor] 目标画布 {render_w}x{render_h} ({output_platform})")
 
         # ── 初始化各模块 ─────────────────────────────────────────────────
-        subtitle_renderer = SubtitleRenderer(self.config, w, h)
-        card_renderer     = InfoCardRenderer(self.config, w, h)
+        subtitle_renderer = SubtitleRenderer(self.config, render_w, render_h)
+        card_renderer     = InfoCardRenderer(self.config, render_w, render_h)
         face_tracker      = FaceTracker(self.config)
         gesture_tracker   = GestureTracker(self.config)
         anim_engine       = AnimationEngine()
@@ -332,7 +396,7 @@ class VideoProcessor:
         tmp_output = output_path.replace(".mp4", "_noaudio.mp4")
         fourcc     = cv2.VideoWriter_fourcc(*"mp4v")
         out_fps    = self.output_cfg.get("fps", fps)
-        writer     = cv2.VideoWriter(tmp_output, fourcc, out_fps, (w, h))
+        writer     = cv2.VideoWriter(tmp_output, fourcc, out_fps, (render_w, render_h))
 
         default_side   = self.config.get("face_detection", {}).get("default_side", "left")
         face_side      = default_side
@@ -357,6 +421,13 @@ class VideoProcessor:
                 # ── 1b. 美化处理（磨皮 + 背景光线，每帧）────────────────
                 frame = beauty_processor.process(
                     frame, face_box=face_tracker.get_last_box()
+                )
+
+                render_frame = self._compose_platform_canvas(
+                    frame,
+                    output_platform,
+                    render_w,
+                    render_h,
                 )
 
                 # ── 1c. 新卡首帧动态锁定侧位 ────────────────────────────
@@ -400,8 +471,8 @@ class VideoProcessor:
                             for c in cards:
                                 if c.start_time <= current_time <= c.end_time:
                                     active_kw.extend(getattr(c, "highlight_words", []) or [])
-                        frame = subtitle_renderer.render_frame(
-                            frame, text,
+                        render_frame = subtitle_renderer.render_frame(
+                            render_frame, text,
                             extra_keywords=active_kw,
                             alpha=sub_alpha,
                             words=seg.get("words") if isinstance(seg, dict) else None,
@@ -438,8 +509,8 @@ class VideoProcessor:
                         locked = card_sides.get(id(tc))
                         if locked:
                             tc.side = locked
-                        frame = card_renderer.render_frame(
-                            frame, [tc], face_side, alphas, gesture_offset,
+                        render_frame = card_renderer.render_frame(
+                            render_frame, [tc], face_side, alphas, gesture_offset,
                             x_offsets=x_offsets, y_offsets=y_offsets
                         )
 
@@ -454,8 +525,8 @@ class VideoProcessor:
                         trigger_layout_offsets = {}
 
                         if structure_cards:
-                            frame = card_renderer.render_frame_multi(
-                                frame, structure_cards, face_side, alphas,
+                            render_frame = card_renderer.render_frame_multi(
+                                render_frame, structure_cards, face_side, alphas,
                                 gesture_offset, card_sides=card_sides,
                                 x_offsets=x_offsets, y_offsets=y_offsets
                             )
@@ -487,12 +558,12 @@ class VideoProcessor:
                                 trigger_y_offsets.get(id(tc), 0)
                                 + trigger_layout_offsets.get(id(tc), 0)
                             )
-                            frame = card_renderer.render_frame(
-                                frame, [tc], face_side, alphas, gesture_offset,
+                            render_frame = card_renderer.render_frame(
+                                render_frame, [tc], face_side, alphas, gesture_offset,
                                 x_offsets=x_offsets, y_offsets=trigger_y_offsets
                             )
 
-                writer.write(frame)
+                writer.write(render_frame)
                 pbar.update(1)
 
                 if progress_callback and frame_idx % 30 == 0:
@@ -508,17 +579,6 @@ class VideoProcessor:
             progress_callback(0.93, "合并音频中...")
         self._merge_audio(input_path, tmp_output, output_path)
         Path(tmp_output).unlink(missing_ok=True)
-
-        # ── 平台比例转换（抖音 9:16 / Instagram 1:1）────────────────────
-        if output_platform and output_platform != "youtube":
-            if progress_callback:
-                progress_callback(0.97, f"转换画面比例（{output_platform}）...")
-            converted = output_path.replace(".mp4", f"_{output_platform}.mp4")
-            ok = self._convert_aspect(output_path, converted, output_platform)
-            if ok:
-                import os
-                os.replace(converted, output_path)
-                print(f"[VideoProcessor] 已转换为 {output_platform} 比例")
 
         if progress_callback:
             progress_callback(1.0, "完成！")

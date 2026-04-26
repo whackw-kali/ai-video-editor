@@ -900,6 +900,7 @@ with gr.Blocks(
                         choices=[
                             ("YouTube 横屏 16:9（默认）", "youtube"),
                             ("抖音 / Reels / Shorts 竖屏 9:16", "douyin"),
+                            ("微信视频号 竖版 6:7", "wechat"),
                             ("Instagram 方形 1:1", "instagram"),
                         ],
                         value="youtube",
@@ -1106,6 +1107,7 @@ with gr.Blocks(
                         choices=[
                             ("YouTube 横屏 16:9（默认）", "youtube"),
                             ("抖音 / Reels / Shorts 竖屏 9:16", "douyin"),
+                            ("微信视频号 竖版 6:7", "wechat"),
                             ("Instagram 方形 1:1", "instagram"),
                         ],
                         value="youtube",
@@ -1206,7 +1208,7 @@ with gr.Blocks(
     - **人物美化**：磨皮 + 亮肤，仅作用于人脸区域，边缘羽化融合
     - **背景光线**：CLAHE 自适应对比度 + 色温暖化，改善曝光不均
     - **品牌主色**：填入 HEX 颜色（如 `#FF6B00`），覆盖全部卡片强调色和字幕高亮色
-    - **输出平台**：抖音/Shorts/Reels 选 9:16，模糊背景自动填充；Instagram 选 1:1；需要 ffmpeg
+    - **输出平台**：抖音/Shorts/Reels 选 9:16；微信视频号选 6:7；Instagram 选 1:1
     - **🎵 自动配乐**：MiniMax API Key，根据字幕情绪生成背景音乐并混入
     - **🤖 AI 字幕校正**：用 AI 修正 Whisper 错别字和专有名词（勾选后展开设置）
     """)

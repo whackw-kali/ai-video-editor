@@ -115,8 +115,8 @@ def run_test():
     assert abs(cards[0].end_time - 37.95) < 1e-6
     assert abs(cards[1].start_time - 40.9) < 1e-6
     assert abs(cards[1].end_time - 46.9) < 1e-6
-    assert abs(cards[2].start_time - 50.0) < 1e-6
-    assert abs(cards[2].end_time - 56.0) < 1e-6
+    assert cards[2].start_time == float("inf")
+    assert cards[2].end_time == float("inf")
     assert abs(cards[3].start_time - 51.13) < 1e-6
     assert abs(cards[3].end_time - 57.13) < 1e-6
 

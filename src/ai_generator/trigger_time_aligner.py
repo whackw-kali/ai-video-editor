@@ -215,6 +215,8 @@ def align_trigger_cards(
         if getattr(card, "layer", "structure") != "trigger":
             continue
 
+        setattr(card, "_subtitle_aligned", False)
+
         candidates = _iter_candidates(card)
         if not candidates:
             continue
@@ -236,6 +238,10 @@ def align_trigger_cards(
                 best_candidate = candidate
 
         if best_time is None:
+            # 防剧透保护：没有可靠字幕锚点的触发卡，不继续沿用可能偏早的 AI 时间。
+            # 对这类卡先隐藏，宁可少出，也不要在真正说到前提前泄露。
+            card.start_time = float("inf")
+            card.end_time = float("inf")
             continue
 
         old_start = float(getattr(card, "start_time", 0.0))
@@ -254,6 +260,7 @@ def align_trigger_cards(
 
         card.start_time = anchor_time
         card.end_time = anchor_time + card_span
+        setattr(card, "_subtitle_aligned", True)
         if getattr(card, "trigger_keyword", "") == "" and best_candidate:
             card.trigger_keyword = best_candidate
 

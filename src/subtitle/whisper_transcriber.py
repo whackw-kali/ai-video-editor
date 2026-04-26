@@ -370,8 +370,6 @@ def _best_term_window(words: list[dict], text: str, norm_term: str):
         max_width = min(len(words), len(norm_term) + 1)
         for width in range(min_width, max_width + 1):
             for idx in range(0, len(words) - width + 1):
-                if idx > 1:
-                    continue
                 chunk = "".join((w.get("word") or "") for w in words[idx: idx + width]).strip()
                 if not chunk:
                     continue
@@ -382,7 +380,16 @@ def _best_term_window(words: list[dict], text: str, norm_term: str):
                     threshold = 0.4
                 if ratio < threshold:
                     continue
-                score = ratio + (0.05 if width <= len(norm_term) + 1 else 0.0)
+                # 更偏向真正的实体词窗：
+                # 1. 惩罚把“这边 / 大家看 / 在这里”之类前缀一并吞进来
+                # 2. 惩罚比术语更宽的窗口，优先精确命中实体本身
+                extra_width = max(0, width - len(norm_term))
+                score = (
+                    ratio
+                    - idx * 0.015
+                    - extra_width * 0.03
+                    + (0.05 if width <= len(norm_term) + 1 else 0.0)
+                )
                 candidate = {
                     "kind": "words",
                     "score": score,
