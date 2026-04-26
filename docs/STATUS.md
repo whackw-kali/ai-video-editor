@@ -70,6 +70,7 @@
 
 已完成文档：
 
+- `README.md`
 - `docs/PRODUCT_STRATEGY.md`
 - `docs/PRODUCT_AUTOMATION_PRD.md`
 - `docs/AI_EXECUTION_BACKLOG.md`

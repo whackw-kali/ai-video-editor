@@ -10,15 +10,18 @@
 |------|------|
 | ⚡ 全自动一键处理 | 上传视频 → 转录 → AI 生成信息卡 → 渲染输出，无需任何手动配置 |
 | 🎙️ 自动字幕 | Whisper 本地转录，支持中/英/日/韩，词级逐字高亮（KTV 效果） |
-| 📋 动态信息卡 | 标题卡 + 信息卡累积列表（①②③），主题配色自动匹配内容风格 |
+| 📋 动态信息卡 | 标题卡 + 结构卡 + 触发卡双层系统，支持累积列表（①②③） |
 | 🤖 AI 内容分析 | 字幕发给 DeepSeek/OpenAI/Qwen，自动生成时间/内容/主题完整配置 |
 | 👁️ 人脸感知定位 | 自动检测人脸，信息卡放置在空白侧，避开遮挡 |
 | 🤚 手势优先定位 | 有举手手势时，卡片跟随手势侧；无手势时跟随人脸对侧 |
 | 🎯 语音触发切换 | 识别「下一页」「重点」等指令词，自动调整卡片切换时机 |
+| 🎨 风格联动 | 模板 + 字体 + 动效 + 字幕高亮色整片联动，一键切科技/商业/知识/情绪/播客风格 |
+| 🧠 自动模板匹配 | 不手选模板时，也会按人物/数据/步骤/引用等语义自动分配卡片模板 |
 | ✨ 人物美化 | 磨皮（双边滤波）+ 亮肤，仿微信美颜，羽化边缘自然融合 |
 | 🌅 背景光线处理 | CLAHE 自适应对比度 + 色温暖化，改善曝光不均 |
 | 🎵 自动配乐 | MiniMax Music 2.6，根据字幕情绪生成背景音乐并混入 |
-| 🖥️ Web UI | Gradio 可视化界面，全自动 / 手动高级两种模式 |
+| 🔁 快速重生成 | 自动模式下修改风格/密度/策略后，可直接按当前偏好重生成下一版 |
+| 🖥️ Web UI | Gradio 可视化界面，全自动 / 手动高级两种模式，并支持自动结果导入手动微调 |
 
 ---
 
@@ -66,15 +69,24 @@ python webui.py
 
 1. 切换到「⚡ 全自动模式」标签页
 2. 上传视频，选择 AI 服务商并填入 API Key
-3. 点击「一键全自动处理」
+3. 选择输出平台、视觉风格，以及卡片密度 / 表达强度 / 自动策略
+4. 点击「一键全自动处理」
 
 自动完成的步骤：
 - Whisper 转录字幕
 - AI 分析全文，自动确定每张信息卡的时间、内容、主题风格
+- 自动模板匹配：人物 / 数据 / 步骤 / 引用等会自动落到更合适的卡片模板
 - 语音触发引擎检测指令词，微调卡片切换时机
 - 人脸 + 手势检测，动态确定每张卡的显示侧
 - 人物美化 + 背景光线处理
 - 渲染输出（可选混入背景音乐）
+
+自动模式新增能力：
+- **卡片密度**：精简 / 标准 / 丰富
+- **表达强度**：稳重 / 平衡 / 抓眼
+- **自动策略**：保守 / 平衡 / 积极
+- **按当前偏好重生成**：看完一版后，直接切换偏好再出下一版
+- **自动结果导入手动编辑区**：把本次生成的卡片 JSON 一键导入高级模式继续细调
 
 ### ⚙️ 手动 / 高级模式
 
@@ -86,6 +98,12 @@ python webui.py
    - 留空 `{}`，只保留字幕
 4. 按需配置高级选项（美化强度、卡片定位、触发引擎等）
 5. 点击「🚀 开始处理」
+
+高级模式当前可做：
+- 直接编辑卡片 JSON
+- AI 生成卡片后再手动改
+- 可视化时间轴拖拽调整卡片时机
+- 从全自动模式导入本次生成的卡片配置，继续微调
 
 ---
 
@@ -131,6 +149,9 @@ cards:
 | `type` | `title`（大标题卡）或 `info`（小信息卡） |
 | `side` | `auto`（智能定位）/ `left` / `right` |
 | `theme` | `tech` / `tutorial` / `inspirational` / `emotional` / `celebration` / `business` / `default` |
+| `style` | `list` / `quote` / `stats` / `highlight` / `steps` |
+| `template` | 可选模板名，留空时系统会自动匹配更合适的模板 |
+| `animation_preset` | 可选动效 preset，留空时由模板 / 风格 / 层级自动决定 |
 | `items` | info 卡要点列表，最多 3 条，每条 15 字内 |
 | `fade_in` / `fade_out` | 淡入淡出时长（秒），建议 0.3~0.6 |
 | `highlight_words` | 标题中高亮显示的词 |
@@ -160,6 +181,39 @@ cards:
 | `default` | 通用 | 青色 |
 
 字幕高亮颜色会自动与信息卡主题同步。
+
+---
+
+## 🧩 模板 / 字体 / 动效 / 风格
+
+当前系统已经支持四层联动：
+
+1. **模板**：卡片表面、间距、标签、圆角、边框
+2. **字体 preset**：标题 / 正文 / 数字 / 引用 / 大标题的整套字体系
+3. **动效 preset**：结构卡、触发卡、标题卡使用不同出场语言
+4. **整片风格 preset**：模板 + 字体 + 动效 + 字幕高亮色整体联动
+
+当前内置整片风格：
+
+- `auto`
+- `tech`
+- `business`
+- `knowledge`
+- `emotional`
+- `podcast`
+
+当前内置卡片模板示例：
+
+- `tech_glass`
+- `business_dark`
+- `knowledge_board`
+- `quote_editorial`
+- `stats_bold`
+- `steps_minimal`
+
+说明：
+- 如果你不手动指定 `template`，系统会根据卡片语义自动匹配
+- 如果你选择整片风格，模板会优先在该风格模板族内分配
 
 ---
 
@@ -222,6 +276,11 @@ python main.py -i video.mp4 -o output/result.mp4 --srt subtitles.srt
 python main.py -i video.mp4 -o output/result.mp4 \
     --ai-provider deepseek --ai-key sk-xxx
 
+# 指定整片风格 preset
+python main.py -i video.mp4 -o output/result.mp4 \
+    --ai-provider deepseek --ai-key sk-xxx \
+    --style-preset tech
+
 # 开启语音触发引擎
 python main.py -i video.mp4 -o output/result.mp4 \
     --cards-file config/cards.yaml --use-triggers
@@ -270,10 +329,20 @@ ai-video-editor/
 │   └── utils/
 │       ├── beauty_processor.py      # 人物美化 + 背景光线处理
 │       ├── font_helper.py           # CJK + Latin 混排字体
-│       ├── animation.py             # 淡入淡出动画引擎
+│       ├── animation.py             # 动画引擎
+│       ├── animation_presets.py     # 动效 preset 注册
+│       ├── font_presets.py          # 字体 preset 注册
+│       ├── style_presets.py         # 整片风格联动
+│       ├── template_matcher.py      # 自动模板匹配
 │       └── config_loader.py
 ├── assets/
 │   ├── fonts/
+│   │   └── presets/                 # 字体 preset 定义
+│   ├── animations/
+│   │   └── presets/                 # 动效 preset 定义
+│   ├── templates/
+│   │   ├── cards/                   # 卡片模板
+│   │   └── styles/                  # 整片风格模板
 │   └── models/                # MediaPipe 模型（首次使用自动下载）
 ├── output/
 └── tests/
@@ -310,6 +379,7 @@ brew install ffmpeg
 - **v1.0.0** — 字幕、信息卡、人脸/手势检测、动画、AI 生成、配乐、Web UI
 - **v1.1.0** — 词级逐字高亮字幕（KTV 效果）、可视化时间轴编辑器
 - **v2.0.0** — 全自动一键模式、多主题配色、累积卡片列表、人物美化、背景光线、手势优先定位、字幕色温同步
+- **v2.1.0** — 模板系统、字体 preset、动效 preset、整片风格联动、自动模板匹配、自动模式偏好开关、重生成与自动结果导入微调
 
 ---
 
