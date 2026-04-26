@@ -13,12 +13,6 @@ from typing import Optional
 from src.utils.font_helper import get_font, get_text_size, DualFont
 
 
-# 颜色常量
-COLOR_SPOKEN   = (255, 255, 255)      # 已说完 → 白色
-COLOR_CURRENT  = (0, 212, 255)        # 正在说 → 青色 #00D4FF
-COLOR_UPCOMING = (160, 160, 170)      # 未说 → 灰白
-
-
 class SubtitleRenderer:
     """将字幕段渲染叠加到视频帧上"""
 
@@ -36,12 +30,23 @@ class SubtitleRenderer:
         self.padding_x      = cfg.get("padding_x", 40)
         self.padding_y      = cfg.get("padding_y", 12)
         self.max_chars      = cfg.get("max_chars_per_line", 28)
+        self.line_gap       = cfg.get("line_gap", 8)
         self.highlight_keywords = cfg.get("highlight_keywords", [])
         self.karaoke_mode   = cfg.get("karaoke_mode", True)   # 默认开启 KTV 模式
+        self.spoken_color   = tuple(cfg.get("spoken_color", self.font_color))
+        self.upcoming_color = tuple(cfg.get("upcoming_color", self._blend(self.font_color, self.bg_color, 0.42)))
 
         self.bar_height = int(self.h * self.bar_height_ratio)
         self.font       = get_font(self.font_size)
         self.bar_y      = self.h - self.bar_height
+
+    @staticmethod
+    def _blend(base: tuple[int, int, int], overlay: tuple[int, int, int], ratio: float) -> tuple[int, int, int]:
+        ratio = max(0.0, min(1.0, ratio))
+        return tuple(
+            int(round(base[i] * (1.0 - ratio) + overlay[i] * ratio))
+            for i in range(3)
+        )
 
     # ── 公共接口 ─────────────────────────────────────────────────────────
 
@@ -126,7 +131,7 @@ class SubtitleRenderer:
         """KTV 逐字渲染：已说=白，当前=青色，未说=灰"""
         lines = self._wrap_text(text)
         total_h = sum(get_text_size(line, self.font)[1] for line in lines)
-        total_h += (len(lines) - 1) * 6
+        total_h += (len(lines) - 1) * self.line_gap
         y = self.bar_y + (self.bar_height - total_h) // 2
 
         # 构建字符级颜色映射（text 中每个字符对应颜色）
@@ -142,15 +147,15 @@ class SubtitleRenderer:
             i = 0
             while i < len(line):
                 abs_idx = char_idx + i
-                color = char_colors.get(abs_idx, COLOR_SPOKEN)
+                color = char_colors.get(abs_idx, self.spoken_color)
                 # 找连续同色的段
                 j = i + 1
-                while j < len(line) and char_colors.get(char_idx + j, COLOR_SPOKEN) == color:
+                while j < len(line) and char_colors.get(char_idx + j, self.spoken_color) == color:
                     j += 1
                 chunk = line[i:j]
 
                 # 当前词加青色辉光效果
-                if color == COLOR_CURRENT:
+                if color == self.highlight_color:
                     self._draw_glow(draw, cur_x, y, chunk, alpha)
                 else:
                     fill = (*color, int(alpha * 255))
@@ -163,7 +168,7 @@ class SubtitleRenderer:
                 cur_x += w_chunk
                 i = j
 
-            y += line_h + 6
+            y += line_h + self.line_gap
             char_idx += len(line)
 
     def _build_char_colors(
@@ -194,11 +199,11 @@ class SubtitleRenderer:
             # 判断词的状态
             w_start, w_end = w["start"], w["end"]
             if current_time >= w_end:
-                color = COLOR_SPOKEN        # 已说完
+                color = self.spoken_color        # 已说完
             elif current_time >= w_start:
-                color = COLOR_CURRENT       # 正在说
+                color = self.highlight_color     # 正在说
             else:
-                color = COLOR_UPCOMING      # 未到
+                color = self.upcoming_color      # 未到
 
             for k in range(len(word_text)):
                 char_colors[idx + k] = color
@@ -208,7 +213,7 @@ class SubtitleRenderer:
         # 未匹配到词的字符默认白色
         for i in range(len(text)):
             if i not in char_colors:
-                char_colors[i] = COLOR_SPOKEN
+                char_colors[i] = self.spoken_color
 
         return char_colors
 
@@ -224,7 +229,7 @@ class SubtitleRenderer:
         # 辉光层：在单独图层上画文字再模糊
         glow_layer = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
         glow_draw  = ImageDraw.Draw(glow_layer)
-        glow_fill  = (*COLOR_CURRENT, int(alpha * 180))
+        glow_fill  = (*self.highlight_color, int(alpha * 180))
         if isinstance(self.font, DualFont):
             self.font.draw_text(glow_draw, x, y, text, fill=glow_fill)
         else:
@@ -241,7 +246,7 @@ class SubtitleRenderer:
             pass  # 无法访问底层时跳过辉光
 
         # 清晰文字
-        fill = (*COLOR_CURRENT, int(alpha * 255))
+        fill = (*self.highlight_color, int(alpha * 255))
         if isinstance(self.font, DualFont):
             self.font.draw_text(draw, x, y, text, fill=fill)
         else:
@@ -259,14 +264,14 @@ class SubtitleRenderer:
         """居中绘制文字，关键词青色高亮"""
         lines = self._wrap_text(text)
         total_h = sum(get_text_size(line, self.font)[1] for line in lines)
-        total_h += (len(lines) - 1) * 6
+        total_h += (len(lines) - 1) * self.line_gap
         y = self.bar_y + (self.bar_height - total_h) // 2
 
         for line in lines:
             line_w, line_h = get_text_size(line, self.font)
             x = (self.w - line_w) // 2
             self._draw_line_with_highlight(draw, line, x, y, keywords, alpha)
-            y += line_h + 6
+            y += line_h + self.line_gap
 
     def _draw_line_with_highlight(
         self,

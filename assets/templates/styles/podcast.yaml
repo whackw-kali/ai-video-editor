@@ -7,7 +7,8 @@ theme:
   trigger: default
 config_overrides:
   subtitle:
-    highlight_color: [0, 212, 255]
+    highlight_color: [92, 183, 232]
+    upcoming_color: [155, 168, 186]
   infocard:
     font_preset: youth
     structure_animation_preset: soft_fade

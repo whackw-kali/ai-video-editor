@@ -34,7 +34,8 @@ def run_test():
 
     styled_config, styled_cards, preset = apply_style_preset(config, cards, "business")
     assert preset["name"] == "business"
-    assert styled_config["subtitle"]["highlight_color"] == [100, 140, 200]
+    assert styled_config["subtitle"]["highlight_color"] == [92, 138, 204]
+    assert styled_config["subtitle"]["upcoming_color"] == [150, 165, 188]
     assert styled_config["infocard"]["font_preset"] == "business"
     assert styled_config["title_card"]["font_preset"] == "business"
 

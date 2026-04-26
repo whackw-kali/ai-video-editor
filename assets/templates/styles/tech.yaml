@@ -7,7 +7,8 @@ theme:
   trigger: tech
 config_overrides:
   subtitle:
-    highlight_color: [0, 140, 255]
+    highlight_color: [76, 170, 255]
+    upcoming_color: [148, 173, 198]
   infocard:
     font_preset: tech
     structure_animation_preset: directional_slide

@@ -7,14 +7,17 @@ style_preset: "auto"              # auto/default/tech/business/knowledge/emotion
 # ---------- 字幕配置 ----------
 subtitle:
   font_size: 36                   # 字体大小（像素）
-  font_color: [255, 255, 255]     # 主文字颜色 RGB
-  highlight_color: [0, 212, 255]  # 高亮词颜色 RGB（青色）
-  bg_color: [15, 15, 20]         # 字幕背景色 RGB
-  bg_alpha: 0.82                  # 背景透明度（0~1）
-  bar_height_ratio: 0.10          # 字幕条高度占视频高度的比例
+  font_color: [248, 249, 251]     # 主文字颜色 RGB
+  spoken_color: [248, 249, 251]   # KTV 模式：已说完的字幕颜色
+  highlight_color: [92, 183, 232] # 高亮词颜色 RGB
+  upcoming_color: [158, 168, 181] # KTV 模式：未说到的字幕颜色
+  bg_color: [11, 15, 22]          # 字幕背景色 RGB
+  bg_alpha: 0.88                  # 背景透明度（0~1）
+  bar_height_ratio: 0.115         # 字幕条高度占视频高度的比例
   padding_x: 40                   # 水平内边距（像素）
-  padding_y: 12                   # 垂直内边距（像素）
-  max_chars_per_line: 28          # 每行最大字符数
+  padding_y: 14                   # 垂直内边距（像素）
+  line_gap: 8                     # 多行字幕行间距
+  max_chars_per_line: 24          # 每行最大字符数
   highlight_keywords: []          # 额外强制高亮的词列表（自动从字幕内容提取时留空）
 
 # ---------- 信息卡配置 ----------
@@ -22,38 +25,38 @@ infocard:
   font_preset: "default"         # 整套卡片字体 preset：default/tech/business/education/emotional/youth
   structure_animation_preset: "directional_slide" # 结构卡默认动效
   trigger_animation_preset: "pop_bounce"          # 触发卡默认动效
-  width_ratio: 0.36               # 信息卡宽度占视频宽度的比例
+  width_ratio: 0.38               # 信息卡宽度占视频宽度的比例
   margin: 28                      # 信息卡距屏幕边缘距离（像素）
-  card_gap: 8                     # 多张卡片之间的间距（像素，列表模式更紧凑）
+  card_gap: 10                    # 多张卡片之间的间距（像素，列表模式更紧凑）
   top_offset: 80                  # 第一张卡距顶部的距离（像素）
-  padding_x: 24                   # 卡片内水平内边距
-  padding_y: 18                   # 卡片内垂直内边距
-  border_radius: 12               # 圆角半径（像素）
-  bg_color: [18, 18, 28]         # 卡片背景色 RGB
+  padding_x: 28                   # 卡片内水平内边距
+  padding_y: 20                   # 卡片内垂直内边距
+  border_radius: 16               # 圆角半径（像素）
+  bg_color: [18, 20, 28]          # 卡片背景色 RGB
   bg_alpha: 0.90                  # 卡片透明度
-  border_color: [60, 60, 90]     # 卡片边框色 RGB
+  border_color: [102, 122, 156]   # 卡片边框色 RGB
   border_width: 1                 # 边框宽度（像素，0=无边框）
-  title_font_size: 30             # 标题字体大小（加大，确保清晰可读）
-  title_color: [255, 255, 255]   # 标题颜色 RGB
-  subtitle_font_size: 20          # 小标题字体大小
-  subtitle_color: [180, 180, 200] # 小标题颜色 RGB
-  label_color: [0, 212, 255]     # 标签颜色 RGB（青色）
-  label_font_size: 16             # 标签字体大小
-  title_highlight_color: [0, 212, 255]  # 标题内高亮词颜色
-  list_number_color: [0, 212, 255]      # 列表序号颜色
+  title_font_size: 31             # 标题字体大小（加大，确保清晰可读）
+  title_color: [247, 249, 252]    # 标题颜色 RGB
+  subtitle_font_size: 19          # 小标题字体大小
+  subtitle_color: [175, 186, 204] # 小标题颜色 RGB
+  label_color: [92, 183, 232]     # 标签颜色 RGB
+  label_font_size: 15             # 标签字体大小
+  title_highlight_color: [92, 183, 232]  # 标题内高亮词颜色
+  list_number_color: [92, 183, 232]      # 列表序号颜色
   list_number_font_size: 28             # 列表序号字体大小
 
 # ---------- 大标题卡配置（左侧全屏型）----------
 title_card:
   font_preset: "default"         # 大标题卡字体 preset，默认跟基础风格一致
   animation_preset: "soft_fade"  # 大标题卡默认动效
-  big_font_size: 64               # 主标题字体大小
-  big_title_color: [255, 255, 255]
-  big_highlight_color: [0, 212, 255]
-  label_color: [0, 212, 255]
+  big_font_size: 68               # 主标题字体大小
+  big_title_color: [247, 249, 252]
+  big_highlight_color: [92, 183, 232]
+  label_color: [92, 183, 232]
   label_font_size: 14
-  desc_color: [200, 200, 210]
-  desc_font_size: 16
+  desc_color: [196, 203, 214]
+  desc_font_size: 18
   left_margin: 24                 # 距左边距
   top_margin: 60                  # 距顶边距
 

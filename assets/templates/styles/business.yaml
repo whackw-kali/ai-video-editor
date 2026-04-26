@@ -7,7 +7,8 @@ theme:
   trigger: business
 config_overrides:
   subtitle:
-    highlight_color: [100, 140, 200]
+    highlight_color: [92, 138, 204]
+    upcoming_color: [150, 165, 188]
   infocard:
     font_preset: business
     structure_animation_preset: directional_slide

@@ -7,7 +7,8 @@ theme:
   trigger: emotional
 config_overrides:
   subtitle:
-    highlight_color: [175, 95, 255]
+    highlight_color: [224, 116, 124]
+    upcoming_color: [184, 156, 156]
   infocard:
     font_preset: emotional
     structure_animation_preset: soft_fade

@@ -85,13 +85,13 @@ DEFAULT_CARDS_JSON = json.dumps({
 
 # ── 主题 → 字幕高亮颜色映射 ──────────────────────────────────────────
 THEME_SUBTITLE_COLOR = {
-    "tech":          [0, 140, 255],
-    "tutorial":      [0, 200, 90],
-    "inspirational": [255, 155, 0],
-    "emotional":     [175, 95, 255],
-    "celebration":   [255, 75, 140],
-    "business":      [100, 140, 200],
-    "default":       [0, 212, 255],
+    "tech":          [76, 170, 255],
+    "tutorial":      [86, 196, 136],
+    "inspirational": [227, 158, 77],
+    "emotional":     [224, 116, 124],
+    "celebration":   [255, 113, 147],
+    "business":      [92, 138, 204],
+    "default":       [92, 183, 232],
 }
 
 def _dominant_theme(cards_data: dict) -> str:
