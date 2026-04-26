@@ -36,6 +36,12 @@ UPCOMING_BRIGHT_LIMIT  = 208.0
 HIGHLIGHT_WHITE_LIMIT  = 72.0
 SPOKEN_WHITE           = (245, 245, 245)
 
+# 视觉 QA 扩展阈值
+BG_HIGHLIGHT_CLASH_DIST   = 55.0   # 高亮色与视频背景主色色差低于此值视为冲突
+BRIGHT_BG_THRESHOLD       = 155.0  # 视频背景亮度高于此值判定为"浅底视频"
+MIN_SUBTITLE_ALPHA_BRIGHT  = 0.88   # 浅底视频下字幕底条最低透明度要求
+CONTRAST_RATIO_AA          = 4.5    # WCAG AA 标准对比度要求（文字可读性）
+
 
 @dataclass
 class QAIssue:
@@ -94,14 +100,17 @@ def run_card_qa(
     cards: list,
     video_duration: float = 0.0,
     config: Optional[dict] = None,
+    background_profile: Optional[dict] = None,
 ) -> QAReport:
     """
     对信息卡列表做质量自检，返回 QAReport。
 
     Parameters
     ----------
-    cards          : InfoCard / TitleCard 列表（通常来自 load_cards_from_json_str）
-    video_duration : 视频总时长（秒），0 表示未知
+    cards              : InfoCard / TitleCard 列表（通常来自 load_cards_from_json_str）
+    video_duration     : 视频总时长（秒），0 表示未知
+    config             : 当前渲染配置字典（含 subtitle / infocard 等）
+    background_profile : analyze_video_background() 返回的背景画像，用于视觉对比度检查
     """
     from src.infocard.card_data import InfoCard, TitleCard
 
@@ -299,6 +308,57 @@ def run_card_qa(
             "字幕高亮色过于接近正文白色，重点词的强调感会偏弱",
         ))
         score_deduct += 2
+
+    # ── 6. 视频背景自适应视觉风险检查 ────────────────────────────────────────
+    if background_profile:
+        bg_dominant = _parse_color(background_profile.get("dominant_color"))
+        bg_brightness = float(background_profile.get("brightness", 110.0))
+        bg_alpha = float(subtitle_cfg.get("bg_alpha", 0.84))
+
+        # 6-A: 高亮色与视频背景主色冲突
+        if highlight_color and bg_dominant:
+            dist = _color_distance(highlight_color, bg_dominant)
+            if dist < BG_HIGHLIGHT_CLASH_DIST:
+                issues.append(QAIssue(
+                    "warning",
+                    "HIGHLIGHT_CLASHES_WITH_BG",
+                    f"字幕高亮色 {list(highlight_color)} 与视频背景主色 {list(bg_dominant)} "
+                    f"色差仅 {dist:.0f}（建议 ≥ {BG_HIGHLIGHT_CLASH_DIST:.0f}），关键词在画面上可能难以辨认",
+                ))
+                score_deduct += 6
+
+        # 6-B: 浅底视频字幕底条透明度不足
+        if bg_brightness > BRIGHT_BG_THRESHOLD and bg_alpha < MIN_SUBTITLE_ALPHA_BRIGHT:
+            issues.append(QAIssue(
+                "warning",
+                "SUBTITLE_BAR_TOO_TRANSPARENT",
+                f"视频背景亮度 {bg_brightness:.0f}（属于浅底视频），但字幕底条透明度仅 {bg_alpha:.2f}，"
+                f"建议调至 {MIN_SUBTITLE_ALPHA_BRIGHT} 以上，避免字幕被亮背景淹没",
+            ))
+            score_deduct += 5
+
+        # 6-C: 浅底视频下高亮色对比度不足（WCAG 相对亮度对比）
+        if highlight_color and bg_brightness > BRIGHT_BG_THRESHOLD:
+            hl_lum = _luminance(highlight_color) / 255.0
+            bg_lum = bg_brightness / 255.0
+
+            def _relative_lum(v: float) -> float:
+                return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+
+            rl_hl = _relative_lum(hl_lum)
+            rl_bg = _relative_lum(bg_lum)
+            lighter = max(rl_hl, rl_bg)
+            darker  = min(rl_hl, rl_bg)
+            contrast = (lighter + 0.05) / (darker + 0.05) if darker + 0.05 > 0 else 1.0
+
+            if contrast < CONTRAST_RATIO_AA:
+                issues.append(QAIssue(
+                    "warning",
+                    "HIGHLIGHT_LOW_CONTRAST_ON_BRIGHT_BG",
+                    f"浅底视频中字幕高亮色对比度约 {contrast:.1f}:1（WCAG AA 要求 ≥ {CONTRAST_RATIO_AA}:1），"
+                    "关键词可能在高亮背景视频帧中不够醒目",
+                ))
+                score_deduct += 5
 
     report.score = max(0, 100 - score_deduct)
     return report

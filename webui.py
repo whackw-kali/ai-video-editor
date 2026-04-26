@@ -728,7 +728,7 @@ def auto_process_video(
 
     # 质量自检
     from src.utils.card_qa import run_card_qa
-    qa = run_card_qa(cards, video_duration=video_duration, config=config)
+    qa = run_card_qa(cards, video_duration=video_duration, config=config, background_profile=background_profile)
     qa_line = "\n" + qa.summary()
 
     msg = (
@@ -892,7 +892,7 @@ def auto_rerender_video(
     auto_cards_preview = preview_cards_json(auto_cards_json)
 
     from src.utils.card_qa import run_card_qa
-    qa = run_card_qa(cards, config=config)
+    qa = run_card_qa(cards, config=config, background_profile=background_profile)
     qa_line = "\n" + qa.summary()
 
     msg = (

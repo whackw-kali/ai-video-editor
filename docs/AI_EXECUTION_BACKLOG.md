@@ -89,7 +89,7 @@
 - [x] scan_highlight 中文分词优化：按字/词切分代替空格切分，使扫光在中文中自然
 - [x] 卡片时间线预览：结果页展示卡片在视频时间轴上的分布（HTML/SVG 可视化）
 - [x] Whisper 转录优化：词级时间戳（word_timestamps=True 默认开启），trigger_time_aligner 通过 _build_word_windows() 精确定位词级提及时刻
-- [ ] 视觉 QA 自动化：继续扩展到高亮色冲突、浅底视频对比度不足、标题卡/字幕过亮等风险（当前已支持字幕 highlight/upcoming 配色过近、过亮、强调不足的静态检查）
+- [x] 视觉 QA 自动化：新增三项背景感知检查——高亮色与视频背景主色冲突（HIGHLIGHT_CLASHES_WITH_BG）、浅底视频字幕底条透明度不足（SUBTITLE_BAR_TOO_TRANSPARENT）、浅底视频下高亮色 WCAG 对比度不足（HIGHLIGHT_LOW_CONTRAST_ON_BRIGHT_BG）；run_card_qa 新增 background_profile 参数，webui 两处调用已接入
 - [x] 自动风格推荐继续增强：recommend_style_preset 返回 Top3 候选（含得分与命中关键词），结果页展示🥇/🥈/🥉推荐卡，可配合快切按钮一键对比
 - [x] 卡片 QA 内容质量增强：可提前发现 trigger 缺少答案行、答案像问句、答案残片词、人物卡缺少身份副标题
 
