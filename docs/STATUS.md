@@ -15,9 +15,9 @@
 | 底层自动链路（Whisper + AI 生成） | ✅ 可用 |
 | 触发卡时机与侧边（防剧透 / 手势对齐） | ✅ 经多轮修正，稳定 |
 | 平台画布（youtube/douyin/wechat/instagram） | ✅ 目标画布直接渲染 |
-| 卡片模板系统（12 个模板） | ✅ 完整 |
+| 卡片模板系统（21 个模板） | ✅ 完整 |
 | 字体 preset 系统（5 套） | ✅ 完整 |
-| 动效 preset 系统（10 个动效） | ✅ 完整 |
+| 动效 preset 系统（15 个动效） | ✅ 完整 |
 | 风格联动层（5 种风格） | ✅ 完整，已接入 WebUI |
 | 自动模板匹配策略 | ✅ 含 AI hint 直连 |
 | WebUI 全自动模式 | ✅ 完整，含快速重渲染 + 风格快切 |
@@ -40,7 +40,7 @@
 
 ### 2.2 视觉模板系统
 
-**卡片模板（16 个，位于 `assets/templates/cards/`）：**
+**卡片模板（21 个，位于 `assets/templates/cards/`）：**
 
 | 模板名 | 适用场景 |
 |--------|---------|
@@ -60,6 +60,11 @@
 | `book_card` | 书名/著作提示卡（书名 + 要点） |
 | `place_card` | 地点/地名提示卡（地点与说明） |
 | `compare_card` | 对比卡（双列分隔线 + 双色强调） |
+| `tech_hud` | 科技 HUD 风结构/提示卡 |
+| `business_brief` | 商业简报风结构卡 |
+| `knowledge_slate` | 知识板书风结构/提示卡 |
+| `emotional_glow` | 情绪光晕风金句卡 |
+| `podcast_note` | 播客笔记风注释卡 |
 
 近期修正：
 - `person_card` 已修复标题 / 副标题 / 正文的头部重叠问题
@@ -84,6 +89,7 @@
 - 卡片已新增统一“高级表面语言”：阴影、内高光、双层边框、顶部强调条，结构卡与提示卡的质感和角色区分更明显
 - 标题卡已升级为更强舞台感的展示样式：更厚重的舞台面板、更清晰的焦点区和更稳定的小描述承载区
 - 五套风格资产已明显拉开：`tech / business / knowledge / emotional / podcast` 现在不仅换色，也会联动不同的字幕条气质、卡片宽度/圆角/透明度、标题卡尺度和默认模板语言
+- 五套风格现在还绑定了各自更专属的模板和动效，不再大量复用同一批基础卡型
 - `scan_highlight` 已支持中文友好的逐字扫光：中文按单字扫光，英文/数字按词扫光，不再只按空格切词
 - 卡片 QA 已新增提示卡内容质量检查：可提前发现“缺少答案行”“答案仍像问句”“低质量残片词”“人物卡缺少身份副标题”等问题
 - 卡片 QA 已开始覆盖视觉层静态检查：可提示“字幕高亮色与 upcoming 色过近”“upcoming 颜色过亮”“高亮色过于接近正文白色”等配色风险
@@ -91,7 +97,7 @@
 **字体 preset（5 套，位于 `assets/fonts/presets/`）：**
 `tech` / `business` / `education` / `emotional` / `youth`
 
-**动效 preset（10 个，位于 `assets/animations/presets/`）：**
+**动效 preset（15 个，位于 `assets/animations/presets/`）：**
 
 | 动效名 | 效果 |
 |--------|------|
@@ -105,6 +111,11 @@
 | `mask_reveal` | 从左到右遮罩擦入（0.45s） |
 | `quote_build` | 引用卡标题先出、正文延迟 0.3s 淡入 |
 | `scan_highlight` | 扫光从左到右逐词点亮标题（0.9s） |
+| `tech_signal` | 科技信号式擦入 |
+| `business_glide` | 商务简报式平滑滑入 |
+| `knowledge_unfold` | 板书展开式入场 |
+| `emotional_bloom` | 情绪卡柔和绽放 |
+| `podcast_drift` | 播客卡轻漂浮入场 |
 
 **风格联动（5 种，位于 `assets/templates/styles/`）：**
 `tech` / `business` / `knowledge` / `emotional` / `podcast`
@@ -270,7 +281,7 @@ d893131  feat: result page - summary card + style quick-switch buttons
 >
 > 当前状态：底层触发链路稳定，视觉模板/动效/风格联动完整，WebUI 全自动模式可用。
 >
-> 已有 12 个卡片模板、10 个动效 preset、5 个风格，全部通过 YAML 文件定义，自动加载，无需手动注册。
+> 已有 21 个卡片模板、15 个动效 preset、5 个风格，全部通过 YAML 文件定义，自动加载，无需手动注册。
 >
 > AI 生成卡片时可直接输出 `card_template_hint` 字段指定模板，优先级高于自动匹配。
 >

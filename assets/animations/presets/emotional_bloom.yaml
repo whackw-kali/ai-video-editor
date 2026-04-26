@@ -1,0 +1,10 @@
+name: emotional_bloom
+animation: pop
+fade_in: 0.36
+fade_out: 0.26
+easing_in: ease_out_back
+easing_out: ease_in
+offset:
+  x: 0
+  y: 54
+

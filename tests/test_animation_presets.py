@@ -14,6 +14,11 @@ def run_test():
     assert "soft_fade" in presets
     assert "directional_slide" in presets
     assert "pop_bounce" in presets
+    assert "tech_signal" in presets
+    assert "business_glide" in presets
+    assert "knowledge_unfold" in presets
+    assert "emotional_bloom" in presets
+    assert "podcast_drift" in presets
 
     engine = AnimationEngine(
         {

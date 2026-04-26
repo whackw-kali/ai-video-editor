@@ -39,19 +39,21 @@ def run_test():
     assert styled_config["subtitle"]["bar_height_ratio"] == 0.102
     assert styled_config["infocard"]["font_preset"] == "business"
     assert styled_config["infocard"]["border_radius"] == 12
+    assert styled_config["infocard"]["structure_animation_preset"] == "business_glide"
     assert styled_config["title_card"]["font_preset"] == "business"
     assert styled_config["title_card"]["big_font_size"] == 76
+    assert styled_config["title_card"]["animation_preset"] == "business_glide"
 
     assert styled_cards[0].theme == "business"
     assert styled_cards[1].theme == "business"
     assert styled_cards[2].theme == "business"
-    assert styled_cards[1].template == "business_dark"
+    assert styled_cards[1].template == "business_brief"
     assert styled_cards[2].template == "stats_bold"
 
     knowledge_config, knowledge_cards, knowledge_preset = apply_style_preset(config, cards, "knowledge")
     assert knowledge_preset["name"] == "knowledge"
     assert knowledge_config["infocard"]["width_ratio"] == 0.39
-    assert knowledge_cards[1].template == "knowledge_light"
+    assert knowledge_cards[1].template == "knowledge_slate"
 
     # auto 不应改动配置或卡片
     original_title = cards[0].theme

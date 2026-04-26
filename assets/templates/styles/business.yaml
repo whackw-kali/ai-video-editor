@@ -14,8 +14,8 @@ config_overrides:
     bar_height_ratio: 0.102
   infocard:
     font_preset: business
-    structure_animation_preset: directional_slide
-    trigger_animation_preset: soft_fade
+    structure_animation_preset: business_glide
+    trigger_animation_preset: business_glide
     width_ratio: 0.35
     border_radius: 12
     bg_alpha: 0.93
@@ -25,20 +25,20 @@ config_overrides:
     subtitle_font_size: 18
   title_card:
     font_preset: business
-    animation_preset: soft_fade
+    animation_preset: business_glide
     big_font_size: 76
     top_margin: 52
     left_margin: 26
     desc_font_size: 17
 template_map:
   structure:
-    list: business_dark
-    highlight: business_dark
-    steps: knowledge_board
-    default: business_dark
+    list: business_brief
+    highlight: business_brief
+    steps: business_brief
+    default: business_brief
   trigger:
     highlight: business_gold
     stats: stats_bold
-    quote: quote_editorial
-    steps: steps_minimal
+    quote: business_gold
+    steps: business_gold
     default: business_gold

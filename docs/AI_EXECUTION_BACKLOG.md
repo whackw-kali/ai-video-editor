@@ -83,6 +83,7 @@
 - [x] 视觉体系第一轮统一：字幕 spoken / highlight / upcoming 三层配色已风格化；卡片、标题、字幕的字号、留白、边框和对比度已重新收敛
 - [x] 视觉体系第二轮升级：统一阴影、内高光、双层边框、顶部强调条和更强的标题卡舞台感
 - [x] 五套风格资产差异化：字幕条气质、卡片宽度/圆角/透明度、标题卡尺度和默认模板语言已明显拉开
+- [x] 五套风格专属模板与动效：tech_hud / business_brief / knowledge_slate / emotional_glow / podcast_note + 对应专属动效已接入
 - [x] scan_highlight 中文分词优化：按字/词切分代替空格切分，使扫光在中文中自然
 - [x] 卡片时间线预览：结果页展示卡片在视频时间轴上的分布（HTML/SVG 可视化）
 - [ ] Whisper 转录优化：词级时间戳（word_timestamps=True），提升触发卡对齐精度

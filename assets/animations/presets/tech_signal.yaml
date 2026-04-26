@@ -1,0 +1,12 @@
+name: tech_signal
+animation: mask
+fade_in: 0.30
+fade_out: 0.20
+easing_in: ease_out
+easing_out: ease_in
+offset:
+  x: 0
+  y: 0
+reveal_direction: left_to_right
+reveal_ease: ease_out
+

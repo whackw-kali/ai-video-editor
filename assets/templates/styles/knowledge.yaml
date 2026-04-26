@@ -14,8 +14,8 @@ config_overrides:
     bar_height_ratio: 0.112
   infocard:
     font_preset: education
-    structure_animation_preset: directional_slide
-    trigger_animation_preset: pop_bounce
+    structure_animation_preset: knowledge_unfold
+    trigger_animation_preset: knowledge_unfold
     width_ratio: 0.39
     border_radius: 18
     bg_alpha: 0.90
@@ -25,20 +25,20 @@ config_overrides:
     subtitle_font_size: 19
   title_card:
     font_preset: education
-    animation_preset: soft_fade
+    animation_preset: knowledge_unfold
     big_font_size: 66
     top_margin: 62
     left_margin: 26
     desc_font_size: 19
 template_map:
   structure:
-    list: knowledge_light
-    highlight: knowledge_board
-    steps: knowledge_board
-    default: knowledge_board
+    list: knowledge_slate
+    highlight: knowledge_slate
+    steps: knowledge_slate
+    default: knowledge_slate
   trigger:
-    highlight: knowledge_light
+    highlight: knowledge_slate
     stats: stats_bold
-    quote: quote_editorial
-    steps: steps_minimal
-    default: knowledge_light
+    quote: knowledge_slate
+    steps: knowledge_slate
+    default: knowledge_slate

@@ -1,0 +1,10 @@
+name: podcast_drift
+animation: slide
+fade_in: 0.38
+fade_out: 0.24
+easing_in: ease_out
+easing_out: ease_in
+offset:
+  x: 110
+  y: 16
+

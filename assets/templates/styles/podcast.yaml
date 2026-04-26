@@ -14,8 +14,8 @@ config_overrides:
     bar_height_ratio: 0.098
   infocard:
     font_preset: youth
-    structure_animation_preset: soft_fade
-    trigger_animation_preset: pop_bounce
+    structure_animation_preset: podcast_drift
+    trigger_animation_preset: podcast_drift
     width_ratio: 0.34
     border_radius: 20
     bg_alpha: 0.78
@@ -26,20 +26,20 @@ config_overrides:
     subtitle_font_size: 18
   title_card:
     font_preset: youth
-    animation_preset: soft_fade
+    animation_preset: podcast_drift
     big_font_size: 62
     top_margin: 68
     left_margin: 30
     desc_font_size: 18
 template_map:
   structure:
-    list: business_dark
-    highlight: quote_editorial
-    steps: steps_minimal
-    default: business_dark
+    list: podcast_note
+    highlight: podcast_note
+    steps: podcast_note
+    default: podcast_note
   trigger:
-    highlight: quote_editorial
+    highlight: podcast_note
     stats: stats_bold
-    quote: quote_editorial
-    steps: steps_minimal
-    default: quote_editorial
+    quote: podcast_note
+    steps: podcast_note
+    default: podcast_note

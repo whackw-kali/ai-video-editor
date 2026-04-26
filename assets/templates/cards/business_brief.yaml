@@ -1,0 +1,23 @@
+name: business_brief
+style: list
+font_preset: business
+animation_preset: business_glide
+surface:
+  alpha: 0.95
+  radius: 10
+  border_width: 1
+spacing:
+  padding_x: 24
+  padding_y: 17
+  label_gap: 5
+  title_gap: 8
+  item_gap: 5
+list:
+  title_number_gap: 11
+trigger_badge:
+  alpha: 220
+  prefix: "■ "
+title:
+  max_lines: 1
+  font_scale: 1.0
+

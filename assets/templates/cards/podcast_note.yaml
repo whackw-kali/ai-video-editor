@@ -1,0 +1,24 @@
+name: podcast_note
+style: quote
+font_preset: youth
+animation_preset: podcast_drift
+surface:
+  alpha: 0.76
+  radius: 24
+  border_width: 0
+spacing:
+  padding_x: 28
+  padding_y: 22
+quote:
+  accent_bar_width: 5
+  separator_alpha: 95
+trigger_badge:
+  alpha: 204
+  prefix: "✳ "
+title:
+  font_scale: 1.04
+subtitle:
+  show: true
+  font_scale: 0.82
+  alpha: 0.70
+

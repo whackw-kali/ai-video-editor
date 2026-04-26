@@ -1,0 +1,10 @@
+name: business_glide
+animation: slide
+fade_in: 0.26
+fade_out: 0.20
+easing_in: ease_out
+easing_out: ease_in
+offset:
+  x: 160
+  y: 0
+

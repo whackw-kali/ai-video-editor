@@ -14,8 +14,8 @@ config_overrides:
     bar_height_ratio: 0.108
   infocard:
     font_preset: tech
-    structure_animation_preset: directional_slide
-    trigger_animation_preset: pop_bounce
+    structure_animation_preset: tech_signal
+    trigger_animation_preset: tech_signal
     width_ratio: 0.36
     border_radius: 14
     bg_alpha: 0.88
@@ -25,20 +25,20 @@ config_overrides:
     subtitle_font_size: 18
   title_card:
     font_preset: tech
-    animation_preset: soft_fade
+    animation_preset: tech_signal
     big_font_size: 72
     top_margin: 56
     left_margin: 22
     desc_font_size: 18
 template_map:
   structure:
-    list: tech_clean
-    highlight: tech_glass
-    steps: knowledge_board
-    default: tech_clean
+    list: tech_hud
+    highlight: tech_hud
+    steps: tech_hud
+    default: tech_hud
   trigger:
-    highlight: tech_glass
+    highlight: tech_hud
     stats: stats_bold
-    quote: quote_editorial
-    steps: steps_minimal
-    default: tech_glass
+    quote: tech_hud
+    steps: tech_hud
+    default: tech_hud

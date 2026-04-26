@@ -14,8 +14,8 @@ config_overrides:
     bar_height_ratio: 0.118
   infocard:
     font_preset: emotional
-    structure_animation_preset: soft_fade
-    trigger_animation_preset: quote_drift
+    structure_animation_preset: emotional_bloom
+    trigger_animation_preset: emotional_bloom
     width_ratio: 0.40
     border_radius: 22
     bg_alpha: 0.82
@@ -25,20 +25,20 @@ config_overrides:
     subtitle_font_size: 20
   title_card:
     font_preset: emotional
-    animation_preset: soft_fade
+    animation_preset: emotional_bloom
     big_font_size: 70
     top_margin: 64
     left_margin: 24
     desc_font_size: 20
 template_map:
   structure:
-    list: quote_emotional
-    highlight: quote_emotional
-    steps: steps_minimal
-    default: quote_emotional
+    list: emotional_glow
+    highlight: emotional_glow
+    steps: emotional_glow
+    default: emotional_glow
   trigger:
-    highlight: quote_emotional
+    highlight: emotional_glow
     stats: stats_bold
-    quote: quote_emotional
-    steps: steps_minimal
-    default: quote_emotional
+    quote: emotional_glow
+    steps: emotional_glow
+    default: emotional_glow
