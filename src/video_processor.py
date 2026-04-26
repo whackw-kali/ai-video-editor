@@ -383,9 +383,19 @@ class VideoProcessor:
             + gesture_offset
             + int(card_renderer.h * 0.22)
         )
+        top_zone_y = card_renderer.top_offset + gesture_offset + 10
         safe_bottom = card_renderer.h - int(card_renderer.h * 0.18)
+        bottom_zone_y = card_renderer.top_offset + gesture_offset + int(card_renderer.h * 0.58)
         side_cursors = {
             side: max(trigger_base_y, structure_bottoms[side])
+            for side in ("left", "right")
+        }
+        top_cursors = {
+            side: top_zone_y
+            for side in ("left", "right")
+        }
+        bottom_cursors = {
+            side: max(bottom_zone_y, structure_bottoms[side])
             for side in ("left", "right")
         }
 
@@ -397,11 +407,24 @@ class VideoProcessor:
                 card_renderer.top_offset + gesture_offset,
                 safe_bottom - card_h,
             )
-            target_y = min(side_cursors[side], max_y)
+            spatial_hint = getattr(card, "_spatial_hint", "")
+            if spatial_hint == "top":
+                target_y = min(top_cursors[side], max_y)
+                top_cursors[side] = min(
+                    target_y + card_h + card_renderer.card_gap,
+                    max_y,
+                )
+            elif spatial_hint == "bottom":
+                target_y = min(bottom_cursors[side], max_y)
+                bottom_cursors[side] = min(
+                    target_y + card_h + card_renderer.card_gap,
+                    max_y,
+                )
+            else:
+                target_y = min(side_cursors[side], max_y)
+                next_y = target_y + card_h + card_renderer.card_gap
+                side_cursors[side] = min(next_y, max_y)
             offsets[id(card)] = target_y - (card_renderer.top_offset + gesture_offset)
-
-            next_y = target_y + card_h + card_renderer.card_gap
-            side_cursors[side] = min(next_y, max_y)
 
         return offsets
 

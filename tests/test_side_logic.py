@@ -11,6 +11,7 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src.infocard.card_data import InfoCard
+from src.infocard.card_renderer import InfoCardRenderer
 from src.face_detect.gesture_tracker import GestureTracker
 from src.video_processor import VideoProcessor
 
@@ -172,6 +173,22 @@ def run_test():
         ],
     )
     assert round(late_gesture_card.end_time, 2) == 31.44
+
+    # 上下空间提示应影响 trigger 卡的纵向布局，不只停留在语义层
+    renderer = InfoCardRenderer({"infocard": {}, "title_card": {}}, 1080, 608)
+    top_card = InfoCard(title="头顶提示", items=["说明"], layer="trigger")
+    bottom_card = InfoCard(title="底部提示", items=["说明"], layer="trigger")
+    normal_card = InfoCard(title="普通提示", items=["说明"], layer="trigger")
+    setattr(top_card, "_spatial_hint", "top")
+    setattr(bottom_card, "_spatial_hint", "bottom")
+    offsets = VideoProcessor._build_trigger_layout_offsets(
+        [top_card, normal_card, bottom_card],
+        gesture_offset=0,
+        card_sides={id(top_card): "right", id(normal_card): "right", id(bottom_card): "right"},
+        card_renderer=renderer,
+        structure_cards=[],
+    )
+    assert offsets[id(top_card)] < offsets[id(normal_card)] < offsets[id(bottom_card)]
 
     print("✅ 侧位锁定逻辑测试通过")
 
