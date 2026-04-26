@@ -144,7 +144,7 @@ def run_test():
     assert cards[2].end_time == float("inf")
     assert abs(cards[3].start_time - 51.13) < 1e-6
     assert abs(cards[3].end_time - 57.13) < 1e-6
-    assert cards[4].items[0] == "他说过要延迟满足"
+    assert cards[4].items[0] == "延迟满足"
     assert cards[4].items[1] == "抖音 / TikTok 创始人"
 
     print("✅ 触发卡时间对齐测试通过")

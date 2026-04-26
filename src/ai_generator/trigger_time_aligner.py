@@ -46,6 +46,28 @@ _CONTEXT_STRIP_PHRASES = [
     "这个",
     "大家",
 ]
+_QUESTION_HINTS = [
+    "什么", "为什么", "怎么", "怎样", "如何", "谁", "吗", "呢", "哪句", "哪一句",
+    "是什么", "说什么", "性格是什么", "名言是什么", "观点是什么", "是什么意思",
+]
+_ANSWER_PREFIX_PATTERNS = [
+    r"^(他|她|它)说过要",
+    r"^(他|她|它)说过",
+    r"^(他|她|它)常说",
+    r"^(他|她|它)经常说",
+    r"^(他|她|它)主张",
+    r"^(他|她|它)强调",
+    r"^(他|她|它)认为",
+    r"^(他|她|它)的名言是",
+    r"^(他|她|它)的性格是",
+    r"^(他|她|它)的特点是",
+    r"^名言是",
+    r"^性格是",
+    r"^特点是",
+    r"^核心观点是",
+    r"^核心思维是",
+    r"^核心理念是",
+]
 
 
 def _normalize_text(text: str) -> str:
@@ -109,6 +131,31 @@ def _clean_context_text(text: str, remove_terms: list[str]) -> str:
     return cleaned
 
 
+def _is_question_like(text: str) -> bool:
+    stripped = (text or "").strip()
+    if not stripped:
+        return False
+    return any(token in stripped for token in _QUESTION_HINTS)
+
+
+def _simplify_context_snippet(card, text: str) -> str:
+    snippet = (text or "").strip()
+    if not snippet:
+        return ""
+
+    remove_terms = _iter_candidates(card) + [getattr(card, "title", ""), getattr(card, "subtitle", "")]
+    for term in sorted(remove_terms, key=len, reverse=True):
+        if term:
+            snippet = re.sub(re.escape(term), " ", snippet, flags=re.IGNORECASE)
+    for pattern in _ANSWER_PREFIX_PATTERNS:
+        snippet = re.sub(pattern, "", snippet).strip()
+
+    snippet = re.sub(r"^(关于|就是|其实|然后|那么|这个|这个人|他的|她的|它的)", "", snippet).strip()
+    snippet = re.sub(r"[，。、“”‘’：:；;,.!?？！\-—~]+$", "", snippet).strip()
+    snippet = re.sub(r"\s+", " ", snippet).strip()
+    return snippet
+
+
 def _extract_context_snippet(card, subtitle_segments: list[dict], anchor_time: float) -> str:
     """
     从提及时刻附近提取“这次正在说的具体点”，用于补全人物卡。
@@ -135,6 +182,8 @@ def _extract_context_snippet(card, subtitle_segments: list[dict], anchor_time: f
             continue
         if norm in existing:
             continue
+        if _is_question_like(cleaned):
+            continue
 
         score = len(norm) * 0.1
         if any(token in cleaned for token in ("说", "名言", "观点", "性格", "特点", "核心", "理念", "意思", "原因")):
@@ -145,7 +194,7 @@ def _extract_context_snippet(card, subtitle_segments: list[dict], anchor_time: f
         if score > best_score:
             best = cleaned
             best_score = score
-    return best
+    return _simplify_context_snippet(card, best)
 
 
 def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]) -> list:

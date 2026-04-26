@@ -521,6 +521,7 @@ class InfoCardRenderer:
             _, th = get_text_size(line or "A", f["title"])
             title_block_h += th + (2 if idx < len(title_lines) - 1 else 0)
         h += max(nh, title_block_h) + m["title_gap"] // 2
+        h += 4
         for item in (card.items or []):
             _, ih = get_text_size(item or "A", f["body"])
             h += ih + m["item_gap"]
@@ -692,7 +693,7 @@ class InfoCardRenderer:
                 self._draw_hl(draw, line, tx + nw, line_y,
                               f["title"], s["title"], card.highlight_words, s["num"])
             line_y += title_heights[idx] + 2
-        ty += max(nh, title_block_h) + m["title_gap"] // 2
+        ty += max(nh, title_block_h) + m["title_gap"] // 2 + 4
 
         if card.items:
             for i, item in enumerate(card.items):
