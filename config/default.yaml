@@ -2,6 +2,8 @@
 # AI 视频剪辑自动化工具 - 默认配置
 # ============================================================
 
+style_preset: "auto"              # auto/default/tech/business/knowledge/emotional/podcast
+
 # ---------- 字幕配置 ----------
 subtitle:
   font_size: 36                   # 字体大小（像素）

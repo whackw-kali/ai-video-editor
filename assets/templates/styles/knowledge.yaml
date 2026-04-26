@@ -1,0 +1,29 @@
+name: knowledge
+force_theme: true
+theme:
+  default: tutorial
+  title: tutorial
+  structure: tutorial
+  trigger: tutorial
+config_overrides:
+  subtitle:
+    highlight_color: [0, 200, 90]
+  infocard:
+    font_preset: education
+    structure_animation_preset: directional_slide
+    trigger_animation_preset: pop_bounce
+  title_card:
+    font_preset: education
+    animation_preset: soft_fade
+template_map:
+  structure:
+    list: knowledge_board
+    highlight: tech_glass
+    steps: knowledge_board
+    default: knowledge_board
+  trigger:
+    highlight: tech_glass
+    stats: stats_bold
+    quote: quote_editorial
+    steps: steps_minimal
+    default: tech_glass

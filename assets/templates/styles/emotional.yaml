@@ -1,0 +1,29 @@
+name: emotional
+force_theme: true
+theme:
+  default: emotional
+  title: emotional
+  structure: emotional
+  trigger: emotional
+config_overrides:
+  subtitle:
+    highlight_color: [175, 95, 255]
+  infocard:
+    font_preset: emotional
+    structure_animation_preset: soft_fade
+    trigger_animation_preset: quote_drift
+  title_card:
+    font_preset: emotional
+    animation_preset: soft_fade
+template_map:
+  structure:
+    list: business_dark
+    highlight: tech_glass
+    steps: steps_minimal
+    default: tech_glass
+  trigger:
+    highlight: tech_glass
+    stats: stats_bold
+    quote: quote_editorial
+    steps: steps_minimal
+    default: quote_editorial

@@ -1,0 +1,29 @@
+name: podcast
+force_theme: true
+theme:
+  default: default
+  title: default
+  structure: default
+  trigger: default
+config_overrides:
+  subtitle:
+    highlight_color: [0, 212, 255]
+  infocard:
+    font_preset: youth
+    structure_animation_preset: soft_fade
+    trigger_animation_preset: pop_bounce
+  title_card:
+    font_preset: youth
+    animation_preset: soft_fade
+template_map:
+  structure:
+    list: business_dark
+    highlight: tech_glass
+    steps: steps_minimal
+    default: business_dark
+  trigger:
+    highlight: tech_glass
+    stats: stats_bold
+    quote: quote_editorial
+    steps: steps_minimal
+    default: quote_editorial

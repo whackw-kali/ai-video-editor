@@ -18,6 +18,7 @@ from src.infocard.card_config_loader import load_cards_from_file, load_cards_fro
 from src.subtitle.whisper_transcriber import load_subtitles_from_srt, correct_subtitles_with_terms
 from src.video_processor import VideoProcessor
 from src.ai_generator.trigger_time_aligner import align_trigger_cards
+from src.utils.style_presets import apply_style_preset
 
 OUTPUT_DIR = Path(__file__).parent / "output"
 OUTPUT_DIR.mkdir(exist_ok=True)
@@ -224,6 +225,7 @@ def auto_process_video(
     ai_api_key: str,
     whisper_model: str,
     whisper_lang: str,
+    style_preset: str,
     enable_music: bool,
     music_api_key: str,
     music_volume: float,
@@ -239,6 +241,7 @@ def auto_process_video(
 
     video_path = _get_path(video_file)
     config = load_config()
+    config["style_preset"] = style_preset
 
     # ── 1. 转录字幕 ──────────────────────────────────────────────────────
     progress(0.05, desc="🎙️ Whisper 转录中...")
@@ -316,7 +319,10 @@ def auto_process_video(
     except Exception as e:
         trigger_report = f"\n⚠️ 触发引擎异常（已跳过）: {e}"
 
-    progress(0.42, desc=f"🎴 已生成 {len(cards)} 张信息卡（{theme} 主题），开始渲染...")
+    config, cards, preset = apply_style_preset(config, cards, style_preset)
+    applied_style = preset.get("name") if preset else "auto"
+
+    progress(0.42, desc=f"🎴 已生成 {len(cards)} 张信息卡（{theme} 主题 / {applied_style} 风格），开始渲染...")
 
     # ── 4. 处理视频 ───────────────────────────────────────────────────────
     output_path = str(OUTPUT_DIR / f"auto_{Path(video_path).stem}.mp4")
@@ -381,7 +387,7 @@ def auto_process_video(
         f"✅ 全自动处理完成！\n"
         f"📦 输出文件: {Path(output_path).name}  ({size_mb:.1f} MB)\n"
         f"🎙️ 字幕段数: {len(subtitle_segments)}\n"
-        f"📋 信息卡数: {len(cards)}（主题: {theme}）\n"
+        f"📋 信息卡数: {len(cards)}（主题: {theme} / 风格: {applied_style}）\n"
         f"🔑 关键词: {kw_str}"
         f"{trigger_report}"
         f"{music_report}\n"
@@ -397,6 +403,7 @@ def process_video(
     cards_json,
     whisper_model: str,
     whisper_lang: str,
+    style_preset: str,
     disable_face: bool,
     disable_gesture: bool,
     use_trigger_engine: bool,
@@ -428,6 +435,7 @@ def process_video(
     cards_json = _coerce_str(cards_json)
 
     config = load_config()
+    config["style_preset"] = style_preset
     if disable_face:
         config["face_detection"]["enabled"] = False
     if disable_gesture:
@@ -519,6 +527,9 @@ def process_video(
         except Exception as e:
             trigger_report = f"\n⚠️ 触发引擎异常（已跳过）: {e}"
 
+    config, cards, preset = apply_style_preset(config, cards, style_preset)
+    applied_style = preset.get("name") if preset else "auto"
+
     progress(0.30, desc="开始处理视频帧...")
 
     # ── 处理视频 ─────────────────────────────────────────────────────────
@@ -605,7 +616,8 @@ def process_video(
         f"✅ 处理完成！\n"
         f"📦 输出: {Path(output_path).name} ({size_mb:.1f} MB)\n"
         f"🎙️ 字幕段数: {len(subtitle_segments)}\n"
-        f"📋 信息卡数: {len(cards)}"
+        f"📋 信息卡数: {len(cards)}\n"
+        f"🎨 风格: {applied_style}"
         f"{trigger_report}"
         f"{music_report}"
     )
@@ -874,6 +886,18 @@ with gr.Blocks(
                         value="zh",
                         label="语言",
                     )
+                    auto_style_preset = gr.Dropdown(
+                        choices=[
+                            ("自动保持内容主题", "auto"),
+                            ("科技", "tech"),
+                            ("商业", "business"),
+                            ("知识", "knowledge"),
+                            ("情绪", "emotional"),
+                            ("播客", "podcast"),
+                        ],
+                        value="auto",
+                        label="视觉风格",
+                    )
                 auto_ai_key = gr.Textbox(
                     label="AI API Key（DeepSeek / OpenAI / Qwen）",
                     placeholder="sk-...",
@@ -927,7 +951,7 @@ with gr.Blocks(
         fn=auto_process_video,
         inputs=[
             auto_video_input, auto_ai_provider, auto_ai_key,
-            auto_whisper_model, auto_whisper_lang,
+            auto_whisper_model, auto_whisper_lang, auto_style_preset,
             auto_enable_music, auto_music_key, auto_music_vol,
             auto_brand_color, auto_output_platform,
         ],
@@ -957,6 +981,18 @@ with gr.Blocks(
                         ["zh", "en", "ja", "ko", "auto"],
                         value="zh",
                         label="语言",
+                    )
+                    style_preset = gr.Dropdown(
+                        choices=[
+                            ("自动/不覆盖", "auto"),
+                            ("科技", "tech"),
+                            ("商业", "business"),
+                            ("知识", "knowledge"),
+                            ("情绪", "emotional"),
+                            ("播客", "podcast"),
+                        ],
+                        value="auto",
+                        label="视觉风格",
                     )
                 with gr.Row():
                     enable_correction = gr.Checkbox(
@@ -1228,7 +1264,7 @@ with gr.Blocks(
         fn=process_video,
         inputs=[
             video_input, srt_input, cards_editor,
-            whisper_model, whisper_lang,
+            whisper_model, whisper_lang, style_preset,
             disable_face, disable_gesture,
             use_trigger_engine,
             enable_music, music_api_key, music_volume,

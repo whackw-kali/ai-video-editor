@@ -27,6 +27,7 @@ from src.infocard.card_data import InfoCard, TitleCard
 from src.infocard.card_config_loader import load_cards_from_file
 from src.video_processor import VideoProcessor
 from src.ai_generator.trigger_time_aligner import align_trigger_cards
+from src.utils.style_presets import apply_style_preset
 
 
 def build_demo_cards() -> list:
@@ -84,6 +85,13 @@ def main():
     parser.add_argument("--whisper-model", default=None, help="Whisper 模型大小")
     parser.add_argument("--no-face", action="store_true", help="禁用人脸检测")
     parser.add_argument("--keywords", nargs="+", default=[], help="字幕高亮关键词列表")
+    parser.add_argument(
+        "--style-preset",
+        dest="style_preset",
+        default="auto",
+        choices=["auto", "tech", "business", "knowledge", "emotional", "podcast"],
+        help="整片视觉风格 preset",
+    )
 
     # ── 信息卡 ──
     parser.add_argument("--cards-file", dest="cards_file", default=None,
@@ -118,6 +126,7 @@ def main():
         config["face_detection"]["enabled"] = False
     if args.whisper_model:
         config["whisper"]["model_size"] = args.whisper_model
+    config["style_preset"] = args.style_preset
 
     # ── 获取字幕 ──────────────────────────────────────────────────────
     subtitle_segments = []
@@ -177,6 +186,8 @@ def main():
         engine.print_report(events)
         if events:
             cards = engine.apply_triggers(events, cards, subtitle_segments)
+
+    config, cards, _ = apply_style_preset(config, cards, args.style_preset)
 
     # ── 处理视频 ──────────────────────────────────────────────────────
     processor = VideoProcessor(config)

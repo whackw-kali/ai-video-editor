@@ -1,0 +1,29 @@
+name: business
+force_theme: true
+theme:
+  default: business
+  title: business
+  structure: business
+  trigger: business
+config_overrides:
+  subtitle:
+    highlight_color: [100, 140, 200]
+  infocard:
+    font_preset: business
+    structure_animation_preset: directional_slide
+    trigger_animation_preset: soft_fade
+  title_card:
+    font_preset: business
+    animation_preset: soft_fade
+template_map:
+  structure:
+    list: business_dark
+    highlight: business_dark
+    steps: knowledge_board
+    default: business_dark
+  trigger:
+    highlight: business_dark
+    stats: stats_bold
+    quote: quote_editorial
+    steps: steps_minimal
+    default: business_dark

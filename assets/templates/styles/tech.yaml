@@ -1,0 +1,29 @@
+name: tech
+force_theme: true
+theme:
+  default: tech
+  title: tech
+  structure: tech
+  trigger: tech
+config_overrides:
+  subtitle:
+    highlight_color: [0, 140, 255]
+  infocard:
+    font_preset: tech
+    structure_animation_preset: directional_slide
+    trigger_animation_preset: pop_bounce
+  title_card:
+    font_preset: tech
+    animation_preset: soft_fade
+template_map:
+  structure:
+    list: business_dark
+    highlight: tech_glass
+    steps: knowledge_board
+    default: tech_glass
+  trigger:
+    highlight: tech_glass
+    stats: stats_bold
+    quote: quote_editorial
+    steps: steps_minimal
+    default: tech_glass
