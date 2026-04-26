@@ -42,7 +42,7 @@ def run_test():
     presets = load_style_presets()
     business = presets["business"]
     business_card = InfoCard(title="经营策略", style="list", layer="structure", theme="default")
-    assert choose_template_for_card(business_card, business) == "business_dark"
+    assert choose_template_for_card(business_card, business) == "business_brief"
 
     tech = presets["tech"]
     tech_card = InfoCard(title="用户增长", style="stats", layer="trigger", theme="default", items=["250万"])

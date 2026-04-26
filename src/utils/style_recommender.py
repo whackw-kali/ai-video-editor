@@ -69,7 +69,28 @@ def analyze_video_background(video_path: str, sample_frames: int = 8) -> dict:
     }
 
 
-def recommend_style_preset(subtitle_segments: list[dict], background_profile: Optional[dict] = None) -> tuple[str, str]:
+_STYLE_LABELS_ZH = {
+    "tech": "科技",
+    "business": "商业",
+    "knowledge": "知识",
+    "emotional": "情感",
+    "podcast": "播客",
+}
+
+
+def recommend_style_preset(
+    subtitle_segments: list[dict],
+    background_profile: Optional[dict] = None,
+) -> tuple[str, str, list[dict]]:
+    """
+    分析字幕语义 + 视频背景，推荐最合适的风格。
+
+    返回：
+        (best_style, reason_str, top3_candidates)
+
+    top3_candidates 格式：
+        [{"style": "tech", "label": "科技", "score": 3.5, "reason": "命中：ai、模型"}, ...]
+    """
     full_text = " ".join((seg.get("text") or "") for seg in (subtitle_segments or [])).lower()
     scores = {name: 0.0 for name in STYLE_KEYWORDS}
 
@@ -109,8 +130,25 @@ def recommend_style_preset(subtitle_segments: list[dict], background_profile: Op
     if score <= 0.2:
         style = "podcast" if brightness < 150 else "business"
 
-    reason = f"内容更贴近 {style}，背景亮度 {brightness:.0f}，色温{'偏暖' if warmth > 0.1 else '偏冷' if warmth < -0.1 else '中性'}"
-    return style, reason
+    bg_desc = (
+        f"背景亮度 {brightness:.0f}，"
+        f"色温{'偏暖' if warmth > 0.1 else '偏冷' if warmth < -0.1 else '中性'}"
+    )
+    reason = f"内容更贴近 {_STYLE_LABELS_ZH.get(style, style)}，{bg_desc}"
+
+    # ── 构建 Top3 候选列表 ────────────────────────────────────────────
+    top3: list[dict] = []
+    for s, sc in ranked[:3]:
+        keyword_hits = [kw for kw in STYLE_KEYWORDS.get(s, []) if kw.lower() in full_text]
+        kw_desc = ("命中：" + "、".join(keyword_hits[:3])) if keyword_hits else bg_desc
+        top3.append({
+            "style": s,
+            "label": _STYLE_LABELS_ZH.get(s, s),
+            "score": round(sc, 2),
+            "reason": kw_desc,
+        })
+
+    return style, reason, top3
 
 
 def apply_background_adaptive_style(config: dict, style_name: str, background_profile: Optional[dict]) -> tuple[dict, tuple[int, int, int]]:

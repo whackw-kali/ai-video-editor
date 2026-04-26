@@ -110,17 +110,17 @@ def _resolve_effective_style(
     requested_style: str,
     subtitle_segments: list[dict],
     video_path: str,
-) -> tuple[str, str, dict]:
-    """解析实际生效的风格，并返回推荐原因与背景画像。"""
+) -> tuple[str, str, dict, list[dict]]:
+    """解析实际生效的风格，并返回推荐原因、背景画像、Top3候选列表。"""
     background_profile = analyze_video_background(video_path)
     if requested_style == "auto":
-        style_name, style_reason = recommend_style_preset(
+        style_name, style_reason, top3 = recommend_style_preset(
             subtitle_segments,
             background_profile=background_profile,
         )
-        return style_name, style_reason, background_profile
+        return style_name, style_reason, background_profile, top3
 
-    return requested_style, f"手动选择 {requested_style}", background_profile
+    return requested_style, f"手动选择 {requested_style}", background_profile, []
 
 
 # ── AI 生成信息卡 ─────────────────────────────────────────────────────
@@ -275,6 +275,8 @@ def _build_result_html(
     cards: list | None = None,
     duration: float = 0.0,
     is_regen: bool = False,
+    style_top3: list | None = None,
+    style_reason: str = "",
 ) -> str:
     """构建结果区域的摘要 HTML 卡片"""
     try:
@@ -375,6 +377,55 @@ def _build_result_html(
             '</div>'
         )
 
+    # ── Top3 候选推荐区域 ─────────────────────────────────────────────
+    top3_html = ""
+    if style_top3:
+        _badge_colors = {
+            "tech": "#1a7ecf", "business": "#b8860b", "knowledge": "#1a8a4a",
+            "emotional": "#a0313a", "podcast": "#4a82a0",
+        }
+        badge_items = []
+        for i, cand in enumerate(style_top3):
+            s_name = cand.get("style", "")
+            s_label = cand.get("label", s_name)
+            s_score = cand.get("score", 0.0)
+            s_reason = cand.get("reason", "")
+            badge_col = _badge_colors.get(s_name, "#555")
+            rank_mark = ("🥇 " if i == 0 else "🥈 " if i == 1 else "🥉 ")
+            is_active = (s_name == style)
+            border_style = (
+                f"border:1.5px solid {badge_col};" if is_active
+                else "border:1px solid #2a2a4a;"
+            )
+            badge_items.append(
+                f'<div style="flex:1;min-width:0;background:#1a1a2e;{border_style}'
+                f'border-radius:8px;padding:8px 10px;overflow:hidden;">'
+                f'<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">'
+                f'<span style="font-size:12px">{rank_mark}</span>'
+                f'<span style="background:{badge_col};color:#fff;padding:1px 8px;'
+                f'border-radius:8px;font-size:11px;white-space:nowrap">{s_label}</span>'
+                f'<span style="color:#67748a;font-size:11px;margin-left:auto">得分 {s_score}</span>'
+                f'</div>'
+                f'<div style="color:#8090a8;font-size:11px;line-height:1.4;'
+                f'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{s_reason}</div>'
+                f'</div>'
+            )
+        reason_note = (
+            f'<div style="color:#67748a;font-size:11px;margin-bottom:6px;">'
+            f'🤖 {style_reason or "基于字幕语义 + 视频背景自动推荐"}</div>'
+            if style_reason else ""
+        )
+        top3_html = (
+            '<div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.06);">'
+            '<div style="font-size:12px;color:#d6dfec;font-weight:600;margin-bottom:6px;">🎨 风格推荐分析</div>'
+            + reason_note +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
+            + "".join(badge_items) +
+            '</div>'
+            '<div style="color:#555;font-size:10px;margin-top:6px;">💡 可用上方快切按钮对比不同风格效果</div>'
+            '</div>'
+        )
+
     return f"""
 <div style="background:#12121e;border:1px solid #2a2a4a;border-radius:10px;
             padding:12px 16px;margin:4px 0 8px;font-family:sans-serif;font-size:13px">
@@ -390,6 +441,7 @@ def _build_result_html(
     <span>🎙 {num_subtitles} 段字幕</span>
     <span>📦 {size_str}</span>
   </div>
+  {top3_html}
   {timeline_html}
 </div>"""
 
@@ -489,6 +541,7 @@ def auto_process_video(
     music_volume: float,
     brand_color_hex: str = "",
     output_platform: str = "youtube",
+    custom_vocab_file=None,
     progress=gr.Progress(),
 ):
     """全自动流水线：上传视频 → Whisper 转录 → AI 分析生成信息卡 → 视频处理"""
@@ -500,6 +553,14 @@ def auto_process_video(
     video_path = _get_path(video_file)
     config = load_config()
     config["style_preset"] = style_preset
+
+    # ── 加载自定义词库 ────────────────────────────────────────────────
+    if custom_vocab_file:
+        vocab_path = _get_path(custom_vocab_file) if not isinstance(custom_vocab_file, str) else custom_vocab_file
+        if vocab_path:
+            config.setdefault("whisper", {})["known_terms_dict"] = vocab_path
+            config["whisper"]["known_terms_enabled"] = True
+            print(f"[Vocab] 加载自定义词库: {vocab_path}")
 
     # ── 1. 转录字幕 ──────────────────────────────────────────────────────
     progress(0.05, desc="🎙️ Whisper 转录中...")
@@ -514,7 +575,7 @@ def auto_process_video(
         return None, "❌ 未获取到字幕内容，请检查视频是否有语音"
 
     progress(0.28, desc=f"✅ 转录完成（{len(subtitle_segments)} 段），AI 分析中...")
-    effective_style_preset, style_reason, background_profile = _resolve_effective_style(
+    effective_style_preset, style_reason, background_profile, style_top3 = _resolve_effective_style(
         style_preset,
         subtitle_segments,
         video_path,
@@ -688,6 +749,7 @@ def auto_process_video(
         output_path, len(cards), len(subtitle_segments),
         style=applied_style, platform=output_platform,
         cards=cards, duration=video_duration, is_regen=False,
+        style_top3=style_top3, style_reason=style_reason,
     )
     return (
         output_path, msg, auto_cards_json, auto_cards_preview,
@@ -730,7 +792,7 @@ def auto_rerender_video(
         subtitle_segments = json.loads(state_subtitles_json)
     except Exception as e:
         return None, f"❌ 字幕缓存解析失败（{e}），请重新全量处理。", gr.update(), gr.update(), _EMPTY_RESULT_HTML
-    effective_style_preset, style_reason, background_profile = _resolve_effective_style(
+    effective_style_preset, style_reason, background_profile, style_top3 = _resolve_effective_style(
         style_preset,
         subtitle_segments,
         video_path,
@@ -849,6 +911,7 @@ def auto_rerender_video(
         style=applied_style, platform=output_platform,
         cards=cards, duration=subtitle_segments[-1]["end"] if subtitle_segments else 60.0,
         is_regen=True,
+        style_top3=style_top3, style_reason=style_reason,
     )
     return output_path, msg, auto_cards_json, auto_cards_preview, result_html
 
@@ -941,7 +1004,7 @@ def process_video(
         except Exception as e:
             print(f"[WebUI] AI 字幕校正失败（已跳过）: {e}")
 
-    effective_style_preset, style_reason, background_profile = _resolve_effective_style(
+    effective_style_preset, style_reason, background_profile, style_top3 = _resolve_effective_style(
         style_preset,
         subtitle_segments,
         video_path,
@@ -1438,6 +1501,17 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
                 gr.Markdown(
                     "<small style='color:#888'>品牌色会覆盖卡片主题色和字幕高亮色。竖屏模式需要 ffmpeg。</small>"
                 )
+                with gr.Row():
+                    auto_custom_vocab = gr.File(
+                        label="📚 自定义词库（可选，.txt 或 .yaml）",
+                        file_types=[".txt", ".yaml", ".yml"],
+                        file_count="single",
+                    )
+                gr.Markdown(
+                    "<small style='color:#888'>"
+                    "词库格式：每行一个词，或 YAML 列表。上传后自动修正转录中的专有名词/行业术语。"
+                    "</small>"
+                )
 
             # ── 自动配乐（折叠）──────────────────────────────────
             with gr.Accordion("🎵 自动配乐（可选）", open=False):
@@ -1501,6 +1575,7 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
           auto_card_density, auto_expression_strength, auto_strategy_strength,
           auto_enable_music, auto_music_key, auto_music_vol,
           auto_brand_color, auto_output_platform,
+          auto_custom_vocab,
       ]
       # 全量处理：输出含缓存 State + 结果卡
       auto_outputs = [
