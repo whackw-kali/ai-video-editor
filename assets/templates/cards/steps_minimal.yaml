@@ -1,0 +1,16 @@
+name: steps_minimal
+style: steps
+surface:
+  alpha: 0.86
+  radius: 16
+  border_width: 1
+spacing:
+  padding_x: 24
+  padding_y: 20
+  title_gap: 8
+  item_gap: 10
+steps:
+  connector_width: 2
+trigger_badge:
+  alpha: 215
+  prefix: "→ "

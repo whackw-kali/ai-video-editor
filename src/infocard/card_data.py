@@ -42,6 +42,7 @@ class InfoCard:
     side: Optional[str] = None
     theme: str = "default"
     style: str = "list"                  # list/quote/stats/highlight/steps
+    template: str = ""                   # 模板名（优先于 style 的细节视觉配置）
     animation: str = "fade"              # fade/slide/pop
     layer: str = "structure"             # structure / trigger
     trigger_keyword: str = ""            # 触发该卡的关键词（trigger 层专用）

@@ -1,0 +1,17 @@
+name: business_dark
+style: list
+surface:
+  alpha: 0.93
+  radius: 14
+  border_width: 1
+spacing:
+  padding_x: 24
+  padding_y: 18
+  label_gap: 6
+  title_gap: 8
+  item_gap: 5
+list:
+  title_number_gap: 12
+trigger_badge:
+  alpha: 220
+  prefix: "▣ "

@@ -1,0 +1,15 @@
+name: quote_editorial
+style: quote
+surface:
+  alpha: 0.88
+  radius: 20
+  border_width: 0
+spacing:
+  padding_x: 28
+  padding_y: 22
+quote:
+  accent_bar_width: 6
+  separator_alpha: 120
+trigger_badge:
+  alpha: 210
+  prefix: "✦ "

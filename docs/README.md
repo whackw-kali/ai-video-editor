@@ -10,12 +10,19 @@
 
 建议阅读顺序：
 
-1. [产品策略与路线图](./PRODUCT_STRATEGY.md)
-2. [交互与自动化原则](./PRODUCT_AUTOMATION_PRD.md)
-3. [AI 实施清单](./AI_EXECUTION_BACKLOG.md)
+1. [当前进度状态](./STATUS.md)
+2. [产品策略与路线图](./PRODUCT_STRATEGY.md)
+3. [交互与自动化原则](./PRODUCT_AUTOMATION_PRD.md)
+4. [AI 实施清单](./AI_EXECUTION_BACKLOG.md)
 
 当前核心结论：
 
 - 产品必须坚持“默认全自动，人工只做加分，不做前提”
 - 用户应该感觉自己是在“审片”，而不是“做片”
 - 后续最重要的不是继续堆底层参数，而是把“模板系统 + 字体系统 + 动效系统 + 自动匹配系统”做成产品能力
+
+快速接手建议：
+
+- 先看 [STATUS.md](./STATUS.md)，确认当前做到哪一步
+- 再看 [AI_EXECUTION_BACKLOG.md](./AI_EXECUTION_BACKLOG.md)，决定下一轮只做哪个模块
+- 如果要理解为什么这么做，再看策略和 PRD 文档

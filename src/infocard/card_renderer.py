@@ -12,6 +12,7 @@ from typing import Union, Optional
 
 from src.utils.font_helper import get_font, get_text_size, DualFont
 from .card_data import InfoCard, TitleCard
+from .template_registry import load_card_templates
 
 
 # ── 主题配色预设 ─────────────────────────────────────────────────────────────
@@ -141,6 +142,7 @@ class InfoCardRenderer:
 
         # 品牌自定义色（可被外部覆盖）
         self.brand_color: Optional[tuple] = None
+        self.templates = load_card_templates()
 
     def _style(self, theme: str) -> dict:
         s = dict(THEME_STYLES.get(theme, THEME_STYLES["default"]))
@@ -148,6 +150,42 @@ class InfoCardRenderer:
             for key in ("border", "label", "num", "dot", "accent"):
                 s[key] = self.brand_color
         return s
+
+    def _template(self, card: InfoCard) -> dict:
+        name = (getattr(card, "template", "") or "").strip()
+        if not name:
+            return {}
+        return dict(self.templates.get(name, {}))
+
+    def _metrics(self, card: InfoCard) -> dict:
+        style = getattr(card, "style", "list")
+        template = self._template(card)
+        surface = template.get("surface", {})
+        spacing = template.get("spacing", {})
+        quote = template.get("quote", {})
+        highlight = template.get("highlight", {})
+        steps = template.get("steps", {})
+        card_list = template.get("list", {})
+        badge = template.get("trigger_badge", {})
+
+        return {
+            "padding_x": int(spacing.get("padding_x", self.px)),
+            "padding_y": int(spacing.get("padding_y", self.py)),
+            "label_gap": int(spacing.get("label_gap", 6)),
+            "title_gap": int(spacing.get("title_gap", 8)),
+            "item_gap": int(spacing.get("item_gap", 4)),
+            "radius": int(surface.get("radius", self.radius)),
+            "border_width": int(surface.get("border_width", self.border_w)),
+            "bg_alpha": float(surface.get("alpha", self.bg_alpha)),
+            "quote_bar_width": int(quote.get("accent_bar_width", 5)),
+            "quote_separator_alpha": int(quote.get("separator_alpha", 100)),
+            "highlight_bar_width": int(highlight.get("accent_bar_width", 8)),
+            "steps_connector_width": int(steps.get("connector_width", 2)),
+            "list_number_gap": int(card_list.get("title_number_gap", 8)),
+            "badge_alpha": int(badge.get("alpha", 220)),
+            "badge_prefix": str(badge.get("prefix", "▶ ")),
+            "style_override": str(template.get("style", style) or style),
+        }
 
     # ── 单张卡 / TitleCard ─────────────────────────────────────────────────
 
@@ -231,14 +269,15 @@ class InfoCardRenderer:
     # ── 内部：计算卡片高度 ───────────────────────────────────────────────
 
     def _card_height(self, card: InfoCard) -> int:
-        style = getattr(card, "style", "list")
-        h = self.py * 2
+        m = self._metrics(card)
+        style = m["style_override"]
+        h = m["padding_y"] * 2
 
         if style == "quote":
             # 装饰引号行 + 引言正文 + 分隔线 + 来源
             _, qh = get_text_size("❝", self.font_deco)
             h += qh + 4
-            lines = self._wrap(card.title or "", self.card_w - self.px * 2 - 8, self.font_quote)
+            lines = self._wrap(card.title or "", self.card_w - m["padding_x"] * 2 - 8, self.font_quote)
             for ln in lines:
                 _, lh = get_text_size(ln or "A", self.font_quote)
                 h += lh + 4
@@ -250,54 +289,54 @@ class InfoCardRenderer:
         if style == "stats":
             if card.label:
                 _, lh = get_text_size(card.label, self.font_label)
-                h += lh + 6
+                h += lh + m["label_gap"]
             _, th = get_text_size(card.title or "A", self.font_item)
-            h += th + 8
+            h += th + m["title_gap"]
             stat_text = card.items[0] if card.items else ""
             _, sh = get_text_size(stat_text or "0", self.font_stat)
-            h += sh + 8
+            h += sh + m["title_gap"]
             for item in card.items[1:]:
                 _, ih = get_text_size(item or "A", self.font_item)
-                h += ih + 4
+                h += ih + m["item_gap"]
             return h
 
         if style == "highlight":
             if card.label:
                 _, lh = get_text_size(card.label, self.font_label)
-                h += lh + 6
+                h += lh + m["label_gap"]
             _, th = get_text_size(card.title or "A", self.font_title)
-            h += th + 8
+            h += th + m["title_gap"]
             for item in (card.items or []):
                 _, ih = get_text_size(item or "A", self.font_item)
-                h += ih + 4
+                h += ih + m["item_gap"]
             if card.subtitle and not card.items:
                 _, sh = get_text_size(card.subtitle, self.font_item)
-                h += sh + 4
+                h += sh + m["item_gap"]
             return h
 
         if style == "steps":
             if card.title:
                 _, th = get_text_size(card.title, self.font_label)
-                h += th + 8
+                h += th + m["title_gap"]
             for item in (card.items or []):
                 _, nh = get_text_size("①", self.font_num)
                 _, ih = get_text_size(item or "A", self.font_item)
-                h += max(nh, ih) + 8
+                h += max(nh, ih) + m["item_gap"] + 4
             return h
 
         # default: list
         if card.label:
             _, lh = get_text_size(card.label, self.font_label)
-            h += lh + 6
+            h += lh + m["label_gap"]
         _, nh = get_text_size("①", self.font_num)
         _, th = get_text_size(card.title or "A", self.font_title)
-        h += max(nh, th) + 4
+        h += max(nh, th) + m["title_gap"] // 2
         for item in (card.items or []):
             _, ih = get_text_size(item or "A", self.font_item)
-            h += ih + 4
+            h += ih + m["item_gap"]
         if card.subtitle and not card.items:
             _, sh = get_text_size(card.subtitle, self.font_item)
-            h += sh + 8
+            h += sh + m["title_gap"]
         return h
 
     # ── 内部：单张卡渲染（非列表模式）───────────────────────────────────
@@ -313,7 +352,7 @@ class InfoCardRenderer:
     def _draw_card(self, pil, card: InfoCard, side: str, y: int,
                    card_h: int, alpha: float,
                    list_num: str = "", x_offset: int = 0) -> Image.Image:
-        style = getattr(card, "style", "list")
+        style = self._metrics(card)["style_override"]
 
         if style == "quote":
             pil = self._draw_quote(pil, card, side, y, card_h, alpha, x_offset)
@@ -338,13 +377,14 @@ class InfoCardRenderer:
                             alpha, keyword, x_offset=0) -> Image.Image:
         """在触发卡右上角绘制关键词角标（彩色小胶囊）"""
         s   = self._style(card.theme)
+        m   = self._metrics(card)
         cx  = self._card_x(side) + x_offset  # 卡片左边缘 x
 
         layer = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
         draw  = ImageDraw.Draw(layer)
 
         # 计算角标文字和尺寸
-        badge_text = f"▶ {keyword}"
+        badge_text = f"{m['badge_prefix']}{keyword}"
         bw, bh = get_text_size(badge_text, self.font_label)
         bpad_x, bpad_y = 8, 4
         badge_w = bw + bpad_x * 2
@@ -358,7 +398,7 @@ class InfoCardRenderer:
         draw.rounded_rectangle(
             [badge_x, badge_y, badge_x + badge_w, badge_y + badge_h],
             radius=badge_h // 2,
-            fill=(*s["accent"], int(220 * alpha)),
+            fill=(*s["accent"], int(m["badge_alpha"] * alpha)),
         )
         # 角标文字（白色）
         _draw(draw, (badge_x + bpad_x, badge_y + bpad_y),
@@ -369,7 +409,9 @@ class InfoCardRenderer:
 
     def _bg_alpha(self, card, alpha: float) -> int:
         """触发卡背景略透明（0.80），结构卡正常（0.90）"""
-        ratio = 0.80 if getattr(card, "layer", "structure") == "trigger" else self.bg_alpha
+        ratio = self._metrics(card)["bg_alpha"]
+        if getattr(card, "layer", "structure") == "trigger":
+            ratio = min(ratio, 0.80)
         return int(ratio * alpha * 255)
 
     # ── 样式 1：list（默认要点列表）──────────────────────────────────────
@@ -377,6 +419,7 @@ class InfoCardRenderer:
     def _draw_list(self, pil, card, side, y, card_h, alpha,
                    list_num="", x_offset=0):
         s  = self._style(card.theme)
+        m  = self._metrics(card)
         x  = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
 
@@ -384,27 +427,27 @@ class InfoCardRenderer:
         draw  = ImageDraw.Draw(layer)
 
         rect = [x, y, x + self.card_w, y + card_h]
-        draw.rounded_rectangle(rect, radius=self.radius, fill=(*s["bg"], ba))
-        if self.border_w > 0:
-            draw.rounded_rectangle(rect, radius=self.radius,
+        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
+        if m["border_width"] > 0:
+            draw.rounded_rectangle(rect, radius=m["radius"],
                                    outline=(*s["border"], int(230 * alpha)),
-                                   width=self.border_w)
+                                   width=m["border_width"])
 
-        tx = x + self.px
-        ty = y + self.py
+        tx = x + m["padding_x"]
+        ty = y + m["padding_y"]
 
         if card.label:
             _draw(draw, (tx, ty), card.label, self.font_label,
                   (*s["label"], int(255 * alpha)))
             _, lh = get_text_size(card.label, self.font_label)
-            ty += lh + 6
+            ty += lh + m["label_gap"]
 
         nw = 0
         if list_num:
             _draw(draw, (tx, ty), list_num, self.font_num,
                   (*s["num"], int(255 * alpha)))
             nw, nh = get_text_size(list_num, self.font_num)
-            nw += 8
+            nw += m["list_number_gap"]
         else:
             nh = 0
 
@@ -412,7 +455,7 @@ class InfoCardRenderer:
         title_y = ty + max(0, (nh - th) // 2)
         self._draw_hl(draw, card.title or "", tx + nw, title_y,
                       self.font_title, s["title"], card.highlight_words, s["num"])
-        ty += max(nh, th) + 6
+        ty += max(nh, th) + m["title_gap"] // 2
 
         if card.items:
             for item in card.items:
@@ -424,7 +467,7 @@ class InfoCardRenderer:
                               self.font_item, s["item"],
                               card.highlight_words, s["num"])
                 _, ih = get_text_size(item or "A", self.font_item)
-                ty += ih + 4
+                ty += ih + m["item_gap"]
         elif card.subtitle:
             _draw(draw, (tx + nw, ty), card.subtitle, self.font_item,
                   (*s["sub"], int(220 * alpha)))
@@ -435,6 +478,7 @@ class InfoCardRenderer:
 
     def _draw_quote(self, pil, card, side, y, card_h, alpha, x_offset=0):
         s  = self._style(card.theme)
+        m  = self._metrics(card)
         x  = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
 
@@ -442,14 +486,14 @@ class InfoCardRenderer:
         draw  = ImageDraw.Draw(layer)
 
         rect = [x, y, x + self.card_w, y + card_h]
-        draw.rounded_rectangle(rect, radius=self.radius, fill=(*s["bg"], ba))
+        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
         # 左侧粗竖线装饰
-        bar_x = x + 1 if self.border_w > 0 else x
-        draw.rectangle([bar_x, y + 6, bar_x + 5, y + card_h - 6],
+        bar_x = x + 1 if m["border_width"] > 0 else x
+        draw.rectangle([bar_x, y + 6, bar_x + m["quote_bar_width"], y + card_h - 6],
                        fill=(*s["accent"], int(230 * alpha)))
 
-        tx = x + self.px + 8
-        ty = y + self.py
+        tx = x + m["padding_x"] + 8
+        ty = y + m["padding_y"]
 
         # 装饰引号
         _draw(draw, (tx, ty), "❝", self.font_deco,
@@ -458,7 +502,7 @@ class InfoCardRenderer:
         ty += qh + 4
 
         # 引言正文（自动换行）
-        lines = self._wrap(card.title or "", self.card_w - self.px * 2 - 8, self.font_quote)
+        lines = self._wrap(card.title or "", self.card_w - m["padding_x"] * 2 - 8, self.font_quote)
         for ln in lines:
             self._draw_hl(draw, ln, tx, ty, self.font_quote,
                           s["title"], card.highlight_words, s["accent"])
@@ -468,8 +512,8 @@ class InfoCardRenderer:
         # 分隔线 + 来源
         if card.subtitle:
             ty += 8
-            draw.line([tx, ty, x + self.card_w - self.px, ty],
-                      fill=(*s["accent"], int(100 * alpha)), width=1)
+            draw.line([tx, ty, x + self.card_w - m["padding_x"], ty],
+                      fill=(*s["accent"], int(m["quote_separator_alpha"] * alpha)), width=1)
             ty += 8
             _draw(draw, (tx, ty), f"— {card.subtitle}", self.font_item,
                   (*s["sub"], int(200 * alpha)))
@@ -480,6 +524,7 @@ class InfoCardRenderer:
 
     def _draw_stats(self, pil, card, side, y, card_h, alpha, x_offset=0):
         s  = self._style(card.theme)
+        m  = self._metrics(card)
         x  = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
 
@@ -487,28 +532,28 @@ class InfoCardRenderer:
         draw  = ImageDraw.Draw(layer)
 
         rect = [x, y, x + self.card_w, y + card_h]
-        draw.rounded_rectangle(rect, radius=self.radius, fill=(*s["bg"], ba))
-        if self.border_w > 0:
-            draw.rounded_rectangle(rect, radius=self.radius,
+        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
+        if m["border_width"] > 0:
+            draw.rounded_rectangle(rect, radius=m["radius"],
                                    outline=(*s["accent"], int(230 * alpha)),
-                                   width=self.border_w)
+                                   width=m["border_width"])
 
-        tx = x + self.px
-        ty = y + self.py
+        tx = x + m["padding_x"]
+        ty = y + m["padding_y"]
 
         # 标签
         if card.label:
             _draw(draw, (tx, ty), card.label, self.font_label,
                   (*s["label"], int(255 * alpha)))
             _, lh = get_text_size(card.label, self.font_label)
-            ty += lh + 6
+            ty += lh + m["label_gap"]
 
         # 指标名称（小字）
         if card.title:
             _draw(draw, (tx, ty), card.title, self.font_item,
                   (*s["sub"], int(200 * alpha)))
             _, th = get_text_size(card.title, self.font_item)
-            ty += th + 8
+            ty += th + m["title_gap"]
 
         # 主数据（超大字，居中）
         stat_text = card.items[0] if card.items else ""
@@ -517,7 +562,7 @@ class InfoCardRenderer:
             stat_x = x + (self.card_w - sw) // 2
             _draw(draw, (stat_x, ty), stat_text, self.font_stat,
                   (*s["accent"], int(255 * alpha)))
-            ty += sh + 8
+            ty += sh + m["title_gap"]
 
         # 补充说明（items[1:]）
         for item in (card.items[1:] if card.items else []):
@@ -525,7 +570,7 @@ class InfoCardRenderer:
             item_x = x + (self.card_w - iw) // 2
             _draw(draw, (item_x, ty), item, self.font_item,
                   (*s["item"], int(180 * alpha)))
-            ty += ih + 4
+            ty += ih + m["item_gap"]
 
         return Image.alpha_composite(pil, layer)
 
@@ -533,6 +578,7 @@ class InfoCardRenderer:
 
     def _draw_highlight(self, pil, card, side, y, card_h, alpha, x_offset=0):
         s  = self._style(card.theme)
+        m  = self._metrics(card)
         x  = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
 
@@ -540,26 +586,26 @@ class InfoCardRenderer:
         draw  = ImageDraw.Draw(layer)
 
         rect = [x, y, x + self.card_w, y + card_h]
-        draw.rounded_rectangle(rect, radius=self.radius, fill=(*s["bg"], ba))
+        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
         # 粗左边框（8px 强调）
-        draw.rectangle([x, y + self.radius, x + 8, y + card_h - self.radius],
+        draw.rectangle([x, y + m["radius"], x + m["highlight_bar_width"], y + card_h - m["radius"]],
                        fill=(*s["accent"], int(255 * alpha)))
-        draw.rectangle([x, y + self.radius // 2, x + 8, y + card_h - self.radius // 2],
+        draw.rectangle([x, y + m["radius"] // 2, x + m["highlight_bar_width"], y + card_h - m["radius"] // 2],
                        fill=(*s["accent"], int(255 * alpha)))
 
-        tx = x + self.px + 8   # 内容向右偏移，避开粗边框
-        ty = y + self.py
+        tx = x + m["padding_x"] + m["highlight_bar_width"]
+        ty = y + m["padding_y"]
 
         if card.label:
             _draw(draw, (tx, ty), card.label, self.font_label,
                   (*s["accent"], int(255 * alpha)))
             _, lh = get_text_size(card.label, self.font_label)
-            ty += lh + 6
+            ty += lh + m["label_gap"]
 
         self._draw_hl(draw, card.title or "", tx, ty,
                       self.font_title, s["title"], card.highlight_words, s["accent"])
         _, th = get_text_size(card.title or "A", self.font_title)
-        ty += th + 8
+        ty += th + m["title_gap"]
 
         # 要点（无项目符号，干净排列）
         if card.items:
@@ -568,7 +614,7 @@ class InfoCardRenderer:
                               self.font_item, s["item"],
                               card.highlight_words, s["accent"])
                 _, ih = get_text_size(item or "A", self.font_item)
-                ty += ih + 4
+                ty += ih + m["item_gap"]
         elif card.subtitle:
             _draw(draw, (tx, ty), card.subtitle, self.font_item,
                   (*s["sub"], int(200 * alpha)))
@@ -579,6 +625,7 @@ class InfoCardRenderer:
 
     def _draw_steps(self, pil, card, side, y, card_h, alpha, x_offset=0):
         s  = self._style(card.theme)
+        m  = self._metrics(card)
         x  = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
 
@@ -586,27 +633,27 @@ class InfoCardRenderer:
         draw  = ImageDraw.Draw(layer)
 
         rect = [x, y, x + self.card_w, y + card_h]
-        draw.rounded_rectangle(rect, radius=self.radius, fill=(*s["bg"], ba))
-        if self.border_w > 0:
-            draw.rounded_rectangle(rect, radius=self.radius,
+        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
+        if m["border_width"] > 0:
+            draw.rounded_rectangle(rect, radius=m["radius"],
                                    outline=(*s["border"], int(230 * alpha)),
-                                   width=self.border_w)
+                                   width=m["border_width"])
 
-        tx = x + self.px
-        ty = y + self.py
+        tx = x + m["padding_x"]
+        ty = y + m["padding_y"]
 
         # 可选标题行
         if card.title:
             _draw(draw, (tx, ty), card.title, self.font_label,
                   (*s["sub"], int(200 * alpha)))
             _, th = get_text_size(card.title, self.font_label)
-            ty += th + 8
+            ty += th + m["title_gap"]
 
         items = card.items or []
         step_nums = ["①","②","③","④","⑤","⑥","⑦","⑧","⑨","⑩"]
         _, num_h  = get_text_size("①", self.font_num)
         _, item_h = get_text_size("A", self.font_item)
-        row_h     = max(num_h, item_h) + 8
+        row_h     = max(num_h, item_h) + m["item_gap"] + 4
 
         for i, item in enumerate(items):
             num_str = step_nums[i] if i < len(step_nums) else f"{i+1}."
@@ -629,7 +676,7 @@ class InfoCardRenderer:
             if i < len(items) - 1:
                 line_x = cx
                 draw.line([line_x, cy + nr, line_x, cy + row_h - nr + 4],
-                          fill=(*s["accent"], int(120 * alpha)), width=2)
+                          fill=(*s["accent"], int(120 * alpha)), width=m["steps_connector_width"])
             ty += row_h
 
         return Image.alpha_composite(pil, layer)

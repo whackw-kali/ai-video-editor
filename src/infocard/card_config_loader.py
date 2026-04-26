@@ -68,6 +68,7 @@ def load_cards_from_file(
             )
         else:
             style           = item.get("style", "list")
+            template        = item.get("template", "")
             animation       = item.get("animation", "fade")
             layer           = item.get("layer", "structure")
             trigger_keyword = item.get("trigger_keyword", "")
@@ -83,6 +84,7 @@ def load_cards_from_file(
                 side=side,
                 theme=theme,
                 style=style,
+                template=template,
                 animation=animation,
                 layer=layer,
                 trigger_keyword=trigger_keyword,

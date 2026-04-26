@@ -1,0 +1,15 @@
+name: stats_bold
+style: stats
+surface:
+  alpha: 0.94
+  radius: 16
+  border_width: 2
+spacing:
+  padding_x: 24
+  padding_y: 18
+  label_gap: 6
+  title_gap: 10
+  item_gap: 5
+trigger_badge:
+  alpha: 230
+  prefix: "▲ "
