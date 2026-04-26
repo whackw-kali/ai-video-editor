@@ -61,6 +61,9 @@
 
 - [ ] 字幕后处理：合并过短字幕段（< 0.5s）+ 人名/品牌词纠错词典，提升触发卡时间精度
 - [x] compare_card 渲染实现：`card_renderer` 已支持真正的双列对比布局，person_card 也已接入专属人物卡布局
+- [x] person_card 头部布局修复：标题 / 副标题 / 正文间距已拉开，避免重叠
+- [x] trigger 后置手势补延长：若手势晚于原结束时间，会自动多显示约 2.5 秒
+- [x] card_template_hint 文件重载修复：YAML / JSON 重新加载时保留 AI 指定模板
 - [ ] scan_highlight 中文分词优化：按字/词切分代替空格切分，使扫光在中文中自然
 - [ ] 卡片时间线预览：结果页展示卡片在视频时间轴上的分布（HTML/SVG 可视化）
 - [ ] Whisper 转录优化：词级时间戳（word_timestamps=True），提升触发卡对齐精度

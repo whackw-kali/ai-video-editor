@@ -763,21 +763,25 @@ class InfoCardRenderer:
             )
             title_x = badge_x + badge_d + 14
 
+        header_top = ty
         title_lines = self._wrap(card.title or "", self.card_w - (title_x - x) - m["padding_x"], title_font)
         if m["title_max_lines"] > 0:
             title_lines = title_lines[:m["title_max_lines"]]
+        title_bottom = header_top
         for line in title_lines:
-            self._draw_hl(draw, line, title_x, ty, title_font, s["title"], card.highlight_words, s["accent"])
+            self._draw_hl(draw, line, title_x, title_bottom, title_font, s["title"], card.highlight_words, s["accent"])
             _, th = get_text_size(line or "A", title_font)
-            ty += th + 2
+            title_bottom += th + 2
+
+        content_top = max(badge_y + badge_d, title_bottom) + 6
 
         if m["subtitle_show"] and subtitle:
             subtitle_color = (*s["sub"], int(255 * alpha * m["subtitle_alpha"]))
-            _draw(draw, (title_x, ty + 2), subtitle, subtitle_font, subtitle_color)
+            _draw(draw, (title_x, content_top), subtitle, subtitle_font, subtitle_color)
             _, sh = get_text_size(subtitle, subtitle_font)
-            ty += sh + m["item_gap"] + 2
+            ty = content_top + sh + m["item_gap"] + 2
         else:
-            ty += m["item_gap"] + 2
+            ty = content_top + m["item_gap"] + 2
 
         if list_num:
             _draw(draw, (tx, ty), list_num, f["number"], (*s["num"], int(230 * alpha)))

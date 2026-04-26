@@ -41,6 +41,22 @@ def run_test():
     assert isinstance(cards[0], InfoCard)
     assert cards[0].template == "stats_bold"
 
+    hinted_cards, _ = load_cards_from_json_str(
+        """
+        {
+          "cards": [
+            {
+              "title": "查理·芒格",
+              "style": "highlight",
+              "card_template_hint": "person_card",
+              "items": ["投资大师，巴菲特搭档", "倡导多元思维模型"]
+            }
+          ]
+        }
+        """
+    )
+    assert hinted_cards[0].template == "person_card"
+
     renderer = InfoCardRenderer({"infocard": {}, "title_card": {}}, 1080, 608)
     metrics = renderer._metrics(cards[0])
     fonts = renderer._fonts(cards[0])

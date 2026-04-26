@@ -85,8 +85,11 @@ gesture_detection:
   trigger_side_window_lookback: 1.5   # 触发卡向前回看多少秒，更贴当前时刻
   trigger_side_window_lookahead: 2.0  # 触发卡向后参考多少秒，避免被后续手势带偏
   trigger_future_gesture_lookahead: 5.5 # 触发卡优先采用出场后的一次稳定指向手势
+  trigger_post_end_gesture_lookahead: 4.0 # 若原时长结束后才做出手势，再向后补看几秒
   trigger_nearest_match_threshold: 1.0 # 触发卡优先采用 start_time 附近最近一次手势
   trigger_relock_grace_period: 1.5    # 触发卡出场后若很快检测到手势，允许补锁一次侧位
+  trigger_post_gesture_extension: 2.5 # 若明确手势出现在卡片原结束后，再额外多显示几秒
+  trigger_max_duration: 12.0          # 单张触发卡最长保留时间，避免挂太久
 
 # ---------- 美化配置 ----------
 beauty:

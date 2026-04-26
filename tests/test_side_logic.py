@@ -58,8 +58,11 @@ def run_test():
             "trigger_side_window_lookback": 1.5,
             "trigger_side_window_lookahead": 2.0,
             "trigger_future_gesture_lookahead": 5.5,
+            "trigger_post_end_gesture_lookahead": 4.0,
             "trigger_nearest_match_threshold": 1.0,
             "trigger_relock_grace_period": 1.5,
+            "trigger_post_gesture_extension": 2.5,
+            "trigger_max_duration": 12.0,
         }
     })
     history = [
@@ -151,6 +154,24 @@ def run_test():
     )
     assert late_sides[id(late_card)] == "left"
     assert late_sources[id(late_card)] == "fallback"
+
+    # 若首次稳定手势晚于原结束时间，触发卡应自动多保留 2~3 秒，避免“该指的时候消失”
+    late_gesture_card = InfoCard(
+        title="芒格",
+        side="auto",
+        layer="trigger",
+        start_time=22.2,
+        end_time=28.2,
+    )
+    processor._extend_trigger_cards_for_late_gesture(
+        [late_gesture_card],
+        gesture_history=[
+            (28.94, "right"),
+            (29.00, "right"),
+            (29.07, "right"),
+        ],
+    )
+    assert round(late_gesture_card.end_time, 2) == 31.44
 
     print("✅ 侧位锁定逻辑测试通过")
 

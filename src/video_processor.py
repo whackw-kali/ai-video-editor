@@ -219,15 +219,13 @@ class VideoProcessor:
 
         # 触发卡优先采用 start_time 之后第一次稳定出现的手势。
         if is_trigger:
-            future_samples = [
-                (event_time, side)
-                for event_time, side in gesture_history
-                if card_start_time <= event_time <= card_start_time + future_lookahead
-            ]
-            for idx, (_, side) in enumerate(future_samples):
-                next_samples = [s for _, s in future_samples[idx: idx + 3]]
-                if next_samples.count(side) >= 2 or len(next_samples) == 1:
-                    return side
+            first_stable = self._find_first_stable_future_gesture(
+                card_start_time,
+                gesture_history,
+                future_lookahead,
+            )
+            if first_stable:
+                return first_stable[1]
 
         # 触发卡优先贴最近一次手势，避免被窗口内的后续趋势带偏。
         if is_trigger and closest and closest[0] <= nearest_threshold:
@@ -238,6 +236,73 @@ class VideoProcessor:
         if abs(scores["left"] - scores["right"]) < 1e-6:
             return closest[1] if closest else None
         return "left" if scores["left"] > scores["right"] else "right"
+
+    def _find_first_stable_future_gesture(
+        self,
+        card_start_time: float,
+        gesture_history: list[tuple[float, str]],
+        lookahead: float,
+    ) -> Optional[tuple[float, str]]:
+        future_samples = [
+            (event_time, side)
+            for event_time, side in gesture_history
+            if card_start_time <= event_time <= card_start_time + lookahead
+        ]
+        for idx, (event_time, side) in enumerate(future_samples):
+            next_samples = [s for _, s in future_samples[idx: idx + 3]]
+            if next_samples.count(side) >= 2 or len(next_samples) == 1:
+                return event_time, side
+        return None
+
+    def _extend_trigger_cards_for_late_gesture(
+        self,
+        cards: list[Union[InfoCard, TitleCard]] | None,
+        gesture_history: list[tuple[float, str]],
+    ) -> None:
+        """
+        某些 trigger 卡会先说到人物，再在几秒后做出明确指向手势。
+        这类卡片如果在手势出来前就结束，会让观感像“该指的时候消失了”。
+
+        规则：
+        - 仅处理 trigger 卡
+        - 若首次稳定未来手势出现在原 end_time 之后，则把卡片延长到
+          “手势出现时刻 + 额外保留时长”
+        - 保持总时长有上限，避免单张 trigger 卡挂太久
+        """
+        if not cards or not gesture_history:
+            return
+
+        gesture_cfg = self.config.get("gesture_detection", {})
+        post_end_lookahead = float(
+            gesture_cfg.get("trigger_post_end_gesture_lookahead", 4.0)
+        )
+        extra_hold = float(gesture_cfg.get("trigger_post_gesture_extension", 2.5))
+        max_duration = float(gesture_cfg.get("trigger_max_duration", 12.0))
+
+        for card in cards:
+            if not isinstance(card, InfoCard):
+                continue
+            if getattr(card, "layer", "structure") != "trigger":
+                continue
+
+            start_time = float(getattr(card, "start_time", 0.0))
+            end_time = float(getattr(card, "end_time", start_time))
+            if not np.isfinite(start_time) or not np.isfinite(end_time):
+                continue
+
+            future_gesture = self._find_first_stable_future_gesture(
+                end_time,
+                gesture_history,
+                post_end_lookahead,
+            )
+            if not future_gesture:
+                continue
+
+            gesture_time, _ = future_gesture
+            if gesture_time <= end_time:
+                continue
+
+            card.end_time = min(start_time + max_duration, gesture_time + extra_hold)
 
     def _maybe_relock_trigger_side(
         self,
@@ -392,6 +457,7 @@ class VideoProcessor:
             )
             if gesture_side_history:
                 print(f"[VideoProcessor] 预扫描得到 {len(gesture_side_history)} 条手势侧位记录")
+                self._extend_trigger_cards_for_late_gesture(cards, gesture_side_history)
 
         tmp_output = output_path.replace(".mp4", "_noaudio.mp4")
         fourcc     = cv2.VideoWriter_fourcc(*"mp4v")

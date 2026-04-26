@@ -53,6 +53,11 @@
 | `person_card` | 人物介绍卡（圆形徽章 + 副标题） |
 | `compare_card` | 对比卡（双列分隔线 + 双色强调） |
 
+近期修正：
+- `person_card` 已修复标题 / 副标题 / 正文的头部重叠问题
+- `trigger` 卡支持“后置手势补延长”：若明确手势晚于原结束时间，会自动额外保留约 2.5 秒
+- YAML / JSON 重载时会保留 `card_template_hint`，不再把 AI 指定的人物卡模板重新匹配掉
+
 **字体 preset（5 套，位于 `assets/fonts/presets/`）：**
 `tech` / `business` / `education` / `emotional` / `youth`
 

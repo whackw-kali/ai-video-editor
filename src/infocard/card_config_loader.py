@@ -69,7 +69,7 @@ def load_cards_from_file(
             )
         else:
             style           = item.get("style", "list")
-            template        = item.get("template", "")
+            template        = item.get("template", "") or item.get("card_template_hint", "")
             animation       = item.get("animation", "fade")
             animation_preset = item.get("animation_preset", "")
             layer           = item.get("layer", "structure")
