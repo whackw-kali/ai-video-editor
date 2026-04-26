@@ -439,6 +439,15 @@ def auto_process_video(
 
     size_mb = Path(output_path).stat().st_size / 1024 / 1024
     kw_str  = "、".join(keywords[:6]) if keywords else "（无）"
+    auto_cards_json = json.dumps(
+        {
+            "highlight_keywords": keywords or [],
+            "cards": yaml.safe_load(yaml_text).get("cards", []),
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
+    auto_cards_preview = preview_cards_json(auto_cards_json)
     msg = (
         f"✅ 全自动处理完成！\n"
         f"📦 输出文件: {Path(output_path).name}  ({size_mb:.1f} MB)\n"
@@ -450,7 +459,7 @@ def auto_process_video(
         f"{music_report}\n"
         f"💾 卡片配置已保存: {yaml_save_path}"
     )
-    return output_path, msg
+    return output_path, msg, auto_cards_json, auto_cards_preview
 
 
 # ── 主视频处理函数 ─────────────────────────────────────────────────────
@@ -900,6 +909,19 @@ def preview_cards_json(cards_json) -> str:
         return f"❌ JSON 解析错误: {e}"
 
 
+def import_auto_cards_to_manual(auto_cards_json: str, current_manual_json: str) -> str:
+    """把全自动生成的卡片配置导入到手动编辑区"""
+    auto_cards_json = _coerce_str(auto_cards_json)
+    current_manual_json = _coerce_str(current_manual_json)
+    if not auto_cards_json or not auto_cards_json.strip():
+        return current_manual_json
+    try:
+        data = json.loads(auto_cards_json)
+        return json.dumps(data, ensure_ascii=False, indent=2)
+    except Exception:
+        return current_manual_json
+
+
 # ── UI 布局 ────────────────────────────────────────────────────────────
 with gr.Blocks(
     title="AI 视频剪辑工具",
@@ -1033,6 +1055,19 @@ with gr.Blocks(
             auto_status = gr.Textbox(
                 label="处理状态", lines=10, interactive=False, value="等待处理..."
             )
+            with gr.Accordion("🪄 本次自动生成的卡片配置", open=False):
+                auto_cards_editor = gr.Code(
+                    value=DEFAULT_CARDS_JSON,
+                    language="json",
+                    label="自动生成卡片 JSON",
+                    elem_classes=["card-editor"],
+                )
+                auto_cards_preview = gr.Textbox(
+                    label="自动卡片预览", lines=5, interactive=False
+                )
+                import_auto_cards_btn = gr.Button(
+                    "⬇ 导入到手动编辑区", variant="secondary", size="sm"
+                )
 
       auto_btn.click(
         fn=auto_process_video,
@@ -1043,7 +1078,7 @@ with gr.Blocks(
             auto_enable_music, auto_music_key, auto_music_vol,
             auto_brand_color, auto_output_platform,
         ],
-        outputs=[auto_video_output, auto_status],
+        outputs=[auto_video_output, auto_status, auto_cards_editor, auto_cards_preview],
       )
 
      with gr.TabItem("⚙️ 手动 / 高级模式"):
@@ -1346,6 +1381,12 @@ with gr.Blocks(
             whisper_model, whisper_lang,
         ],
         outputs=[cards_editor, ai_status],
+    )
+
+    import_auto_cards_btn.click(
+        fn=import_auto_cards_to_manual,
+        inputs=[auto_cards_editor, cards_editor],
+        outputs=[cards_editor],
     )
 
     process_btn.click(

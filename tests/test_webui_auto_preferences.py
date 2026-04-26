@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-from webui import _build_auto_generation_direction
+from webui import _build_auto_generation_direction, import_auto_cards_to_manual
 
 
 def run_test():
@@ -27,6 +27,12 @@ def run_test():
     )
     assert "标准" in balanced
     assert "平衡" in balanced
+
+    imported = import_auto_cards_to_manual(
+        '{"highlight_keywords":["AI"],"cards":[{"type":"info","title":"测试卡"}]}',
+        "{}",
+    )
+    assert '"title": "测试卡"' in imported
 
     print("✅ WebUI 自动偏好文案测试通过")
 
