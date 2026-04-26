@@ -34,6 +34,18 @@ def run_test():
     )
     assert '"title": "测试卡"' in imported
 
+    # 重生成与首生成使用同一组偏好描述能力
+    regenerated = _build_auto_generation_direction(
+        style_preset="business",
+        card_density="rich",
+        expression_strength="steady",
+        strategy_strength="aggressive",
+    )
+    assert "商业" in regenerated
+    assert "丰富" in regenerated
+    assert "稳重" in regenerated
+    assert "积极" in regenerated
+
     print("✅ WebUI 自动偏好文案测试通过")
 
 

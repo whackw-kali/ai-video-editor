@@ -1048,7 +1048,9 @@ with gr.Blocks(
                     "<small style='color:#888'>品牌色会覆盖卡片主题色和字幕高亮色。竖屏模式需要 ffmpeg。</small>"
                 )
 
-            auto_btn = gr.Button("⚡ 一键全自动处理", variant="primary", size="lg")
+            with gr.Row():
+                auto_btn = gr.Button("⚡ 一键全自动处理", variant="primary", size="lg")
+                auto_regen_btn = gr.Button("🔁 按当前偏好重生成", variant="secondary", size="lg")
 
         with gr.Column(scale=1):
             auto_video_output = gr.Video(label="处理结果", interactive=False)
@@ -1069,16 +1071,24 @@ with gr.Blocks(
                     "⬇ 导入到手动编辑区", variant="secondary", size="sm"
                 )
 
+      auto_inputs = [
+          auto_video_input, auto_ai_provider, auto_ai_key,
+          auto_whisper_model, auto_whisper_lang, auto_style_preset,
+          auto_card_density, auto_expression_strength, auto_strategy_strength,
+          auto_enable_music, auto_music_key, auto_music_vol,
+          auto_brand_color, auto_output_platform,
+      ]
+      auto_outputs = [auto_video_output, auto_status, auto_cards_editor, auto_cards_preview]
+
       auto_btn.click(
         fn=auto_process_video,
-        inputs=[
-            auto_video_input, auto_ai_provider, auto_ai_key,
-            auto_whisper_model, auto_whisper_lang, auto_style_preset,
-            auto_card_density, auto_expression_strength, auto_strategy_strength,
-            auto_enable_music, auto_music_key, auto_music_vol,
-            auto_brand_color, auto_output_platform,
-        ],
-        outputs=[auto_video_output, auto_status, auto_cards_editor, auto_cards_preview],
+        inputs=auto_inputs,
+        outputs=auto_outputs,
+      )
+      auto_regen_btn.click(
+        fn=auto_process_video,
+        inputs=auto_inputs,
+        outputs=auto_outputs,
       )
 
      with gr.TabItem("⚙️ 手动 / 高级模式"):
