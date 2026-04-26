@@ -53,6 +53,7 @@
 - [x] 补全缺失模板资产：business_gold / knowledge_light / quote_emotional / tech_clean，并更新风格联动
 - [x] 新增动效 preset：scan_highlight（逐词扫光，AnimationEngine + 渲染器均已接入）
 - [x] AI Prompt 升级：输出 card_template_hint 字段，parse_to_cards 自动提升为 template，优先级高于自动匹配
+- [x] 卡片质量自检（card_qa）：数量/标题/时间/重叠检测，0~100 评分，生成后自动展示在状态栏
 
 已完成前置基础：
 

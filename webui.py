@@ -508,6 +508,12 @@ def auto_process_video(
         indent=2,
     )
     auto_cards_preview = preview_cards_json(auto_cards_json)
+
+    # 质量自检
+    from src.utils.card_qa import run_card_qa
+    qa = run_card_qa(cards, video_duration=video_duration)
+    qa_line = "\n" + qa.summary()
+
     msg = (
         f"✅ 全自动处理完成！\n"
         f"📦 输出文件: {Path(output_path).name}  ({size_mb:.1f} MB)\n"
@@ -518,6 +524,7 @@ def auto_process_video(
         f"{trigger_report}"
         f"{music_report}\n"
         f"💾 卡片配置已保存: {yaml_save_path}"
+        f"{qa_line}"
     )
     result_html = _build_result_html(
         output_path, len(cards), len(subtitle_segments),
@@ -651,6 +658,11 @@ def auto_rerender_video(
     size_mb = Path(output_path).stat().st_size / 1024 / 1024
     auto_cards_json = json.dumps(cached_data, ensure_ascii=False, indent=2)
     auto_cards_preview = preview_cards_json(auto_cards_json)
+
+    from src.utils.card_qa import run_card_qa
+    qa = run_card_qa(cards)
+    qa_line = "\n" + qa.summary()
+
     msg = (
         f"✅ 重渲染完成！（已跳过 Whisper + AI，节省约 60~120 秒）\n"
         f"📦 输出: {Path(output_path).name}  ({size_mb:.1f} MB)\n"
@@ -658,6 +670,7 @@ def auto_rerender_video(
         f"📋 信息卡: {len(cards)} 张（主题: {theme} / 风格: {applied_style}）\n"
         f"🎨 风格: {applied_style} / 平台: {output_platform}"
         f"{music_report}"
+        f"{qa_line}"
     )
     result_html = _build_result_html(
         output_path, len(cards), len(subtitle_segments),
