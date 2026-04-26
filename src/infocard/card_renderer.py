@@ -163,6 +163,18 @@ class InfoCardRenderer:
                 s[key] = self.brand_color
         return s
 
+    def _parse_color(self, value, fallback: tuple[int, int, int]) -> tuple[int, int, int]:
+        if isinstance(value, (list, tuple)) and len(value) >= 3:
+            return tuple(int(v) for v in value[:3])
+        if isinstance(value, str):
+            raw = value.strip().lstrip("#")
+            if len(raw) == 6:
+                try:
+                    return tuple(int(raw[i:i + 2], 16) for i in (0, 2, 4))
+                except ValueError:
+                    return fallback
+        return fallback
+
     def _template(self, card: InfoCard) -> dict:
         name = (getattr(card, "template", "") or "").strip()
         if not name:
@@ -182,6 +194,18 @@ class InfoCardRenderer:
         cjk_family = str(role_cfg.get("cjk_family", "sans"))
         final_size = max(10, int(round(size * scale)))
         return get_font(final_size, latin_family=latin_family, cjk_family=cjk_family)
+
+    def _scaled_font(self, font: Union[DualFont, object], scale: float):
+        if abs(scale - 1.0) < 0.001:
+            return font
+        if isinstance(font, DualFont):
+            base_size = getattr(font, "size", 20)
+            return get_font(
+                max(10, int(round(base_size * scale))),
+                latin_family=font.latin_family,
+                cjk_family=font.cjk_family,
+            )
+        return font
 
     def _fonts(self, card: InfoCard) -> dict:
         preset_name = self._font_preset_name(card)
@@ -220,15 +244,21 @@ class InfoCardRenderer:
     def _metrics(self, card: InfoCard) -> dict:
         style = getattr(card, "style", "list")
         template = self._template(card)
+        style_colors = self._style(card.theme)
         surface = template.get("surface", {})
         spacing = template.get("spacing", {})
         quote = template.get("quote", {})
         highlight = template.get("highlight", {})
         steps = template.get("steps", {})
         card_list = template.get("list", {})
-        badge = template.get("trigger_badge", {})
+        trigger_badge = template.get("trigger_badge", {})
+        badge = template.get("badge", {})
+        title = template.get("title", {})
+        subtitle = template.get("subtitle", {})
+        compare = template.get("compare", {})
 
         return {
+            "template_name": str(template.get("name", getattr(card, "template", "") or "")),
             "padding_x": int(spacing.get("padding_x", self.px)),
             "padding_y": int(spacing.get("padding_y", self.py)),
             "label_gap": int(spacing.get("label_gap", 6)),
@@ -242,10 +272,51 @@ class InfoCardRenderer:
             "highlight_bar_width": int(highlight.get("accent_bar_width", 8)),
             "steps_connector_width": int(steps.get("connector_width", 2)),
             "list_number_gap": int(card_list.get("title_number_gap", 8)),
-            "badge_alpha": int(badge.get("alpha", 220)),
-            "badge_prefix": str(badge.get("prefix", "▶ ")),
+            "badge_alpha": int(trigger_badge.get("alpha", 220)),
+            "badge_prefix": str(trigger_badge.get("prefix", "▶ ")),
+            "person_badge_prefix": str(badge.get("prefix", "👤 ")),
+            "person_badge_shape": str(badge.get("shape", "pill")),
+            "title_scale": float(title.get("font_scale", 1.0)),
+            "title_max_lines": int(title.get("max_lines", 3)),
+            "subtitle_show": bool(subtitle.get("show", True)),
+            "subtitle_scale": float(subtitle.get("font_scale", 1.0)),
+            "subtitle_alpha": float(subtitle.get("alpha", 0.80)),
+            "compare_divider_width": int(compare.get("divider_width", 1)),
+            "compare_divider_alpha": int(compare.get("divider_alpha", 80)),
+            "compare_col_a_accent": compare.get("col_a_accent", style_colors["accent"]),
+            "compare_col_b_accent": compare.get("col_b_accent", "#FF6B35"),
             "style_override": str(template.get("style", style) or style),
         }
+
+    def _person_subtitle_and_items(self, card: InfoCard) -> tuple[str, list[str]]:
+        items = list(card.items or [])
+        subtitle = (card.subtitle or "").strip()
+        if subtitle:
+            return subtitle, items
+        if items:
+            return str(items[0]).strip(), items[1:]
+        return "", []
+
+    def _split_compare_content(self, card: InfoCard) -> tuple[str, str]:
+        items = [str(item).strip() for item in (card.items or []) if str(item).strip()]
+        if len(items) >= 2:
+            return items[0], items[1]
+
+        candidates = []
+        if items:
+            candidates.append(items[0])
+        if card.title:
+            candidates.append(card.title)
+
+        pattern = re.compile(r"\s+(?:vs\.?|versus|对比|比较|相比)\s+", re.IGNORECASE)
+        for candidate in candidates:
+            parts = [part.strip() for part in pattern.split(candidate) if part.strip()]
+            if len(parts) >= 2:
+                return parts[0], parts[1]
+
+        if items:
+            return items[0], card.subtitle or ""
+        return card.title or "", card.subtitle or ""
 
     # ── 单张卡 / TitleCard ─────────────────────────────────────────────────
 
@@ -338,6 +409,41 @@ class InfoCardRenderer:
         style = m["style_override"]
         h = m["padding_y"] * 2
 
+        if m["template_name"] == "person_card":
+            title_font = self._scaled_font(f["title"], m["title_scale"])
+            subtitle_font = self._scaled_font(f["body"], m["subtitle_scale"])
+            subtitle, detail_items = self._person_subtitle_and_items(card)
+            if card.label:
+                _, lh = get_text_size(card.label, f["label"])
+                h += lh + m["label_gap"]
+            _, th = get_text_size(card.title or "A", title_font)
+            h += th + m["title_gap"] // 2
+            if m["subtitle_show"] and subtitle:
+                _, sh = get_text_size(subtitle, subtitle_font)
+                h += sh + m["item_gap"] + 2
+            for item in detail_items[:3]:
+                _, ih = get_text_size(item or "A", f["body"])
+                h += ih + m["item_gap"]
+            return h
+
+        if m["template_name"] == "compare_card":
+            title_font = self._scaled_font(f["title"], m["title_scale"])
+            left_text, right_text = self._split_compare_content(card)
+            body_font = f["body"]
+            if card.label:
+                _, lh = get_text_size(card.label, f["label"])
+                h += lh + m["label_gap"]
+            if card.title:
+                _, th = get_text_size(card.title or "A", title_font)
+                h += th + m["title_gap"]
+            col_w = max(120, (self.card_w - m["padding_x"] * 2 - 24) // 2)
+            left_lines = self._wrap(left_text, col_w, body_font)
+            right_lines = self._wrap(right_text, col_w, body_font)
+            row_cnt = max(len(left_lines), len(right_lines), 1)
+            _, row_h = get_text_size("A", body_font)
+            h += row_cnt * (row_h + m["item_gap"])
+            return h
+
         if style == "quote":
             # 装饰引号行 + 引言正文 + 分隔线 + 来源
             _, qh = get_text_size("❝", f["deco"])
@@ -421,6 +527,7 @@ class InfoCardRenderer:
                    list_num: str = "", x_offset: int = 0,
                    current_time: float = 0.0) -> Image.Image:
         style = self._metrics(card)["style_override"]
+        template_name = self._metrics(card)["template_name"]
 
         # mask_reveal：需要对卡片做水平裁剪，先快照
         mask_progress = self._anim_engine.get_mask_reveal_progress(card, current_time)
@@ -430,7 +537,11 @@ class InfoCardRenderer:
         # quote_build：正文独立 alpha
         quote_body_alpha = self._anim_engine.get_quote_body_alpha(card, current_time)
 
-        if style == "quote":
+        if template_name == "person_card":
+            pil = self._draw_person_card(pil, card, side, y, card_h, alpha, list_num, x_offset)
+        elif template_name == "compare_card":
+            pil = self._draw_compare_card(pil, card, side, y, card_h, alpha, x_offset)
+        elif style == "quote":
             pil = self._draw_quote(pil, card, side, y, card_h, alpha, x_offset,
                                    body_alpha=quote_body_alpha)
         elif style == "stats":
@@ -585,6 +696,174 @@ class InfoCardRenderer:
         elif card.subtitle:
             _draw(draw, (tx + nw, ty), card.subtitle, f["body"],
                   (*s["sub"], int(220 * alpha)))
+
+        return Image.alpha_composite(pil, layer)
+
+    def _draw_person_card(self, pil, card, side, y, card_h, alpha,
+                          list_num="", x_offset=0):
+        s = self._style(card.theme)
+        m = self._metrics(card)
+        f = self._fonts(card)
+        x = self._card_x(side) + x_offset
+        ba = self._bg_alpha(card, alpha)
+        title_font = self._scaled_font(f["title"], m["title_scale"])
+        subtitle_font = self._scaled_font(f["body"], m["subtitle_scale"])
+        subtitle, detail_items = self._person_subtitle_and_items(card)
+
+        layer = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(layer)
+
+        rect = [x, y, x + self.card_w, y + card_h]
+        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
+        if m["border_width"] > 0:
+            draw.rounded_rectangle(
+                rect,
+                radius=m["radius"],
+                outline=(*s["border"], int(230 * alpha)),
+                width=m["border_width"],
+            )
+
+        tx = x + m["padding_x"]
+        ty = y + m["padding_y"]
+
+        if card.label:
+            _draw(draw, (tx, ty), card.label, f["label"], (*s["label"], int(255 * alpha)))
+            _, lh = get_text_size(card.label, f["label"])
+            ty += lh + m["label_gap"]
+
+        badge_text = m["person_badge_prefix"].strip() or "👤"
+        badge_d = 38
+        badge_x = tx
+        badge_y = ty + 2
+        badge_fill = (*s["accent"], int(220 * alpha))
+        if m["person_badge_shape"] == "pill":
+            draw.rounded_rectangle(
+                [badge_x, badge_y, badge_x + 56, badge_y + badge_d],
+                radius=badge_d // 2,
+                fill=badge_fill,
+            )
+            bw, bh = get_text_size(badge_text, f["label"])
+            _draw(
+                draw,
+                (badge_x + (56 - bw) // 2, badge_y + (badge_d - bh) // 2),
+                badge_text,
+                f["label"],
+                (255, 255, 255, int(255 * alpha)),
+            )
+            title_x = badge_x + 72
+        else:
+            draw.ellipse([badge_x, badge_y, badge_x + badge_d, badge_y + badge_d], fill=badge_fill)
+            bw, bh = get_text_size(badge_text, f["label"])
+            _draw(
+                draw,
+                (badge_x + (badge_d - bw) // 2, badge_y + (badge_d - bh) // 2),
+                badge_text,
+                f["label"],
+                (255, 255, 255, int(255 * alpha)),
+            )
+            title_x = badge_x + badge_d + 14
+
+        title_lines = self._wrap(card.title or "", self.card_w - (title_x - x) - m["padding_x"], title_font)
+        if m["title_max_lines"] > 0:
+            title_lines = title_lines[:m["title_max_lines"]]
+        for line in title_lines:
+            self._draw_hl(draw, line, title_x, ty, title_font, s["title"], card.highlight_words, s["accent"])
+            _, th = get_text_size(line or "A", title_font)
+            ty += th + 2
+
+        if m["subtitle_show"] and subtitle:
+            subtitle_color = (*s["sub"], int(255 * alpha * m["subtitle_alpha"]))
+            _draw(draw, (title_x, ty + 2), subtitle, subtitle_font, subtitle_color)
+            _, sh = get_text_size(subtitle, subtitle_font)
+            ty += sh + m["item_gap"] + 2
+        else:
+            ty += m["item_gap"] + 2
+
+        if list_num:
+            _draw(draw, (tx, ty), list_num, f["number"], (*s["num"], int(230 * alpha)))
+            nw, nh = get_text_size(list_num, f["number"])
+            text_x = tx + nw + m["list_number_gap"]
+        else:
+            text_x = tx
+            nh = 0
+
+        for idx, item in enumerate(detail_items[:3]):
+            dot = "• " if idx == 0 and not list_num else "· "
+            _draw(draw, (text_x, ty), dot, f["body"], (*s["dot"], int(220 * alpha)))
+            dw, _ = get_text_size(dot, f["body"])
+            self._draw_hl(draw, item, text_x + dw, ty, f["body"], s["item"], card.highlight_words, s["accent"])
+            _, ih = get_text_size(item or "A", f["body"])
+            ty += max(ih, nh) + m["item_gap"] - (0 if idx else 2)
+
+        return Image.alpha_composite(pil, layer)
+
+    def _draw_compare_card(self, pil, card, side, y, card_h, alpha, x_offset=0):
+        s = self._style(card.theme)
+        m = self._metrics(card)
+        f = self._fonts(card)
+        x = self._card_x(side) + x_offset
+        ba = self._bg_alpha(card, alpha)
+        title_font = self._scaled_font(f["title"], m["title_scale"])
+        left_text, right_text = self._split_compare_content(card)
+        col_a = self._parse_color(m["compare_col_a_accent"], s["accent"])
+        col_b = self._parse_color(m["compare_col_b_accent"], s["border"])
+
+        layer = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(layer)
+
+        rect = [x, y, x + self.card_w, y + card_h]
+        draw.rounded_rectangle(rect, radius=m["radius"], fill=(*s["bg"], ba))
+        if m["border_width"] > 0:
+            draw.rounded_rectangle(
+                rect,
+                radius=m["radius"],
+                outline=(*s["border"], int(230 * alpha)),
+                width=m["border_width"],
+            )
+
+        tx = x + m["padding_x"]
+        ty = y + m["padding_y"]
+
+        if card.label:
+            _draw(draw, (tx, ty), card.label, f["label"], (*s["label"], int(255 * alpha)))
+            _, lh = get_text_size(card.label, f["label"])
+            ty += lh + m["label_gap"]
+
+        if card.title:
+            self._draw_hl(draw, card.title, tx, ty, title_font, s["title"], card.highlight_words, s["accent"])
+            _, th = get_text_size(card.title or "A", title_font)
+            ty += th + m["title_gap"]
+
+        content_w = self.card_w - m["padding_x"] * 2
+        divider_gap = 12
+        divider_x = tx + content_w // 2
+        col_w = max(120, (content_w - divider_gap * 2) // 2)
+        left_x = tx
+        right_x = divider_x + divider_gap
+
+        draw.line(
+            [divider_x, ty - 2, divider_x, y + card_h - m["padding_y"]],
+            fill=(*s["border"], int(m["compare_divider_alpha"] * alpha)),
+            width=m["compare_divider_width"],
+        )
+
+        def draw_column(col_x: int, text: str, accent: tuple[int, int, int]):
+            lines = self._wrap(text or "—", col_w, f["body"])
+            line_y = ty
+            chip_w = min(max(48, int(col_w * 0.42)), col_w)
+            draw.rounded_rectangle(
+                [col_x, line_y, col_x + chip_w, line_y + 6],
+                radius=3,
+                fill=(*accent, int(220 * alpha)),
+            )
+            line_y += 14
+            for line in lines[:3]:
+                self._draw_hl(draw, line, col_x, line_y, f["body"], s["item"], card.highlight_words, accent)
+                _, line_h = get_text_size(line or "A", f["body"])
+                line_y += line_h + m["item_gap"]
+
+        draw_column(left_x, left_text, col_a)
+        draw_column(right_x, right_text, col_b)
 
         return Image.alpha_composite(pil, layer)
 

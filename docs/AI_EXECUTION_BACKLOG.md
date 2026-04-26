@@ -60,7 +60,7 @@
 未来可继续推进的方向：
 
 - [ ] 字幕后处理：合并过短字幕段（< 0.5s）+ 人名/品牌词纠错词典，提升触发卡时间精度
-- [ ] compare_card 渲染实现：`card_renderer` 识别 compare_card 模板，渲染真正的双列对比布局
+- [x] compare_card 渲染实现：`card_renderer` 已支持真正的双列对比布局，person_card 也已接入专属人物卡布局
 - [ ] scan_highlight 中文分词优化：按字/词切分代替空格切分，使扫光在中文中自然
 - [ ] 卡片时间线预览：结果页展示卡片在视频时间轴上的分布（HTML/SVG 可视化）
 - [ ] Whisper 转录优化：词级时间戳（word_timestamps=True），提升触发卡对齐精度

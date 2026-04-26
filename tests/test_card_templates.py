@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+import numpy as np
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
@@ -50,6 +51,37 @@ def run_test():
     assert isinstance(fonts["title"], DualFont)
     assert fonts["title"].latin_family == "condensed"
     assert fonts["title"].cjk_family == "sans"
+
+    person_card = InfoCard(
+        title="张一鸣",
+        template="person_card",
+        style="highlight",
+        subtitle="字节跳动创始人",
+        items=["抖音 / TikTok 创始人", "长期关注信息分发"],
+    )
+    person_metrics = renderer._metrics(person_card)
+    assert person_metrics["template_name"] == "person_card"
+    assert person_metrics["subtitle_show"] is True
+    assert person_metrics["person_badge_shape"] == "pill"
+    assert renderer._person_subtitle_and_items(person_card)[0] == "字节跳动创始人"
+    assert renderer._card_height(person_card) > 120
+
+    compare_card = InfoCard(
+        title="iPhone vs Android",
+        template="compare_card",
+        style="list",
+        items=["iPhone", "Android"],
+    )
+    compare_metrics = renderer._metrics(compare_card)
+    assert compare_metrics["template_name"] == "compare_card"
+    assert compare_metrics["compare_divider_width"] == 1
+    assert renderer._split_compare_content(compare_card) == ("iPhone", "Android")
+    assert renderer._card_height(compare_card) > 70
+
+    frame = np.zeros((608, 1080, 3), dtype=np.uint8)
+    rendered = renderer.render_frame_multi(frame, [person_card, compare_card], face_side="right")
+    assert rendered.shape == frame.shape
+    assert int(rendered.sum()) > 0
 
     print("✅ 卡片模板测试通过")
 
