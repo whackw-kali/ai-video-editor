@@ -241,6 +241,8 @@ def _build_result_html(
     num_subtitles: int,
     style: str,
     platform: str,
+    cards: list | None = None,
+    duration: float = 0.0,
     is_regen: bool = False,
 ) -> str:
     """构建结果区域的摘要 HTML 卡片"""
@@ -258,6 +260,90 @@ def _build_result_html(
         'border-radius:10px;font-size:11px;margin-left:6px">⚡ 快速重渲染</span>'
         if is_regen else ""
     )
+    duration = max(float(duration or 0.0), 1.0)
+
+    timeline_html = ""
+    if cards:
+        layer_rows = {
+            "title": [],
+            "structure": [],
+            "trigger": [],
+        }
+        color_map = {
+            "title": "#7ad7ff",
+            "structure": "#6aa9ff",
+            "trigger": "#ffb454",
+        }
+        label_map = {
+            "title": "标题卡",
+            "structure": "结构卡",
+            "trigger": "提示卡",
+        }
+
+        for card in cards:
+            if hasattr(card, "big_title"):
+                layer = "title"
+                card_title = getattr(card, "big_title", "") or "标题卡"
+            else:
+                layer = getattr(card, "layer", "structure") or "structure"
+                card_title = getattr(card, "title", "") or "未命名卡片"
+
+            start = max(0.0, float(getattr(card, "start_time", 0.0) or 0.0))
+            end = max(start + 0.1, float(getattr(card, "end_time", start + 0.1) or (start + 0.1)))
+            left_pct = max(0.0, min(100.0, start / duration * 100.0))
+            width_pct = max(1.2, min(100.0 - left_pct, (end - start) / duration * 100.0))
+            bar_title = f"{card_title}  {start:.1f}s → {end:.1f}s".replace('"', "&quot;")
+            short_label = card_title.replace("<", "‹").replace(">", "›").split("\n")[0][:14]
+            layer_rows.setdefault(layer, []).append(
+                f'<div title="{bar_title}" style="position:absolute;left:{left_pct:.2f}%;'
+                f'width:{width_pct:.2f}%;top:5px;bottom:5px;border-radius:999px;'
+                f'background:{color_map.get(layer, "#888")};opacity:.92;overflow:hidden;'
+                f'border:1px solid rgba(255,255,255,.16);">'
+                f'<span style="display:block;padding:2px 8px;font-size:10px;color:#08111d;'
+                f'font-weight:700;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;">{short_label}</span>'
+                f'</div>'
+            )
+
+        row_html = []
+        for layer in ("title", "structure", "trigger"):
+            bars = "".join(layer_rows.get(layer, [])) or (
+                '<div style="position:absolute;left:0;right:0;top:0;bottom:0;'
+                'display:flex;align-items:center;color:#536076;font-size:11px;padding-left:8px;">—</div>'
+            )
+            row_html.append(
+                f'<div style="display:grid;grid-template-columns:72px 1fr;gap:10px;align-items:center;margin-top:8px;">'
+                f'<div style="font-size:11px;color:#8fa0b9;">{label_map[layer]}</div>'
+                f'<div style="position:relative;height:28px;background:#171d29;border-radius:8px;overflow:hidden;'
+                f'border:1px solid rgba(255,255,255,.05);">{bars}</div>'
+                f'</div>'
+            )
+
+        tick_step = max(5, int(duration / 6 / 5) * 5 or 5)
+        ticks = []
+        t = 0
+        while t <= duration + 0.001:
+            left = min(100.0, t / duration * 100.0)
+            ticks.append(
+                f'<div style="position:absolute;left:{left:.2f}%;top:0;bottom:0;width:1px;'
+                f'background:rgba(255,255,255,.06);"></div>'
+                f'<div style="position:absolute;left:{left:.2f}%;top:-15px;transform:translateX(-50%);'
+                f'font-size:10px;color:#66748b;">{int(t)}s</div>'
+            )
+            t += tick_step
+
+        timeline_html = (
+            '<div style="margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.06);">'
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">'
+            '<span style="font-size:12px;color:#d6dfec;font-weight:600;">⏱ 卡片时间线预览</span>'
+            f'<span style="font-size:11px;color:#7f8ca3;">总时长 {duration:.0f}s</span>'
+            '</div>'
+            '<div style="position:relative;margin:18px 0 2px 82px;height:0;">'
+            + "".join(ticks) +
+            '</div>'
+            + "".join(row_html) +
+            '</div>'
+        )
+
     return f"""
 <div style="background:#12121e;border:1px solid #2a2a4a;border-radius:10px;
             padding:12px 16px;margin:4px 0 8px;font-family:sans-serif;font-size:13px">
@@ -273,6 +359,7 @@ def _build_result_html(
     <span>🎙 {num_subtitles} 段字幕</span>
     <span>📦 {size_str}</span>
   </div>
+  {timeline_html}
 </div>"""
 
 _EMPTY_RESULT_HTML = (
@@ -553,7 +640,8 @@ def auto_process_video(
     )
     result_html = _build_result_html(
         output_path, len(cards), len(subtitle_segments),
-        style=applied_style, platform=output_platform, is_regen=False,
+        style=applied_style, platform=output_platform,
+        cards=cards, duration=video_duration, is_regen=False,
     )
     return (
         output_path, msg, auto_cards_json, auto_cards_preview,
@@ -700,7 +788,9 @@ def auto_rerender_video(
     )
     result_html = _build_result_html(
         output_path, len(cards), len(subtitle_segments),
-        style=applied_style, platform=output_platform, is_regen=True,
+        style=applied_style, platform=output_platform,
+        cards=cards, duration=subtitle_segments[-1]["end"] if subtitle_segments else 60.0,
+        is_regen=True,
     )
     return output_path, msg, auto_cards_json, auto_cards_preview, result_html
 
