@@ -1,204 +1,219 @@
 # 当前进度状态
 
-最后更新：2026-04-27
+最后更新：2026-04-26
 
 这份文档用于在会话重启、换 AI 接手、或隔几天继续开发时，快速恢复上下文。
 
 ## 1. 当前总体状态
 
-项目已经从”基础自动加字幕/卡片”推进到”具备自动识别链路的可用原型”。
+项目已从"基础自动加字幕/卡片"全面推进到"具备完整视觉层 + AI 直连 + 质检的可用产品原型"。
 
-目前状态可以概括成：
+当前各层状态：
 
-- 底层自动链路：基本可用
-- 触发卡时机与侧边：已经过多轮修正
-- 平台适配：已从”后裁切”改为”目标画布直接渲染”
-- 产品化方向：已落文档
-- 视觉模板系统：模板 / 字体 / 动效 / 风格联动 / 自动模板匹配 / WebUI 简化入口基础层已完成
-- **快速重渲染**：重生成时跳过 Whisper + AI，只重跑视觉渲染层（节省 60~120 秒）
-- **动效扩充**：新增 stagger_list（列表项逐条延迟出现）、number_roll（数字从 0 滚动）
+| 层次 | 状态 |
+|------|------|
+| 底层自动链路（Whisper + AI 生成） | ✅ 可用 |
+| 触发卡时机与侧边（防剧透 / 手势对齐） | ✅ 经多轮修正，稳定 |
+| 平台画布（youtube/douyin/wechat/instagram） | ✅ 目标画布直接渲染 |
+| 卡片模板系统（12 个模板） | ✅ 完整 |
+| 字体 preset 系统（5 套） | ✅ 完整 |
+| 动效 preset 系统（10 个动效） | ✅ 完整 |
+| 风格联动层（5 种风格） | ✅ 完整，已接入 WebUI |
+| 自动模板匹配策略 | ✅ 含 AI hint 直连 |
+| WebUI 全自动模式 | ✅ 完整，含快速重渲染 + 风格快切 |
+| 卡片质量自检 | ✅ 生成后自动运行 |
 
-## 2. 已完成
+## 2. 已完成功能清单
 
-### 2.1 自动触发与时机
+### 2.1 底层识别链路
 
-已完成：
-
-- 结构卡 / 触发卡双层机制
-- 基于字幕提及的触发卡时间对齐
-- 基于语义提示的时间修正
-- 基于后续稳定手势的触发卡左右判定
-- 防剧透保护：没有可靠字幕锚点时，触发卡先不出现
-
-关键目标：
-
-- 避免“还没说到，卡片先出来”
-- 避免“明明有后续手势，但卡片锁错边”
-
-### 2.2 布局与画面
-
-已完成：
-
+- Whisper 字幕转录（多模型可选）
+- 触发卡时间对齐（字幕关键词匹配 + 语义修正）
+- 触发卡侧边判定（基于后续稳定手势）
+- 防剧透保护（无可靠锚点时隐藏触发卡）
 - 结构卡 / 触发卡重叠规避
-- 触发卡独立前景区布局
-- 多平台输出画布支持：
-  - `youtube`
-  - `douyin`
-  - `wechat`
-  - `instagram`
+- 人脸检测 + 手势检测驱动卡片位置
 
-重要变化：
+### 2.2 视觉模板系统
 
-- `output_platform` 现在真实影响渲染画布与布局
-- 不再是先横屏排版、最后再 ffmpeg 裁切
+**卡片模板（12 个，位于 `assets/templates/cards/`）：**
 
-### 2.3 测试与验证
+| 模板名 | 适用场景 |
+|--------|---------|
+| `tech_clean` | 科技类结构卡（极简） |
+| `tech_glass` | 科技类触发卡（玻璃质感） |
+| `business_dark` | 商业通用深色 |
+| `business_gold` | 商业触发卡（金色强调） |
+| `knowledge_board` | 知识/步骤类黑板风 |
+| `knowledge_light` | 知识类结构卡（浅色） |
+| `quote_editorial` | 普通引用卡 |
+| `quote_emotional` | 情绪金句（柔和圆角 + quote_build 动效） |
+| `stats_bold` | 数据大字卡 |
+| `steps_minimal` | 步骤流程卡 |
+| `person_card` | 人物介绍卡（圆形徽章 + 副标题） |
+| `compare_card` | 对比卡（双列分隔线 + 双色强调） |
 
-已有测试：
+**字体 preset（5 套，位于 `assets/fonts/presets/`）：**
+`tech` / `business` / `education` / `emotional` / `youth`
 
-- `tests/test_side_logic.py`
-- `tests/test_trigger_alignment.py`
-- `tests/test_output_platform.py`
-- `tests/test_pipeline.py`
+**动效 preset（10 个，位于 `assets/animations/presets/`）：**
 
-这些测试覆盖：
+| 动效名 | 效果 |
+|--------|------|
+| `soft_fade` | 柔和淡入淡出 |
+| `directional_slide` | 从侧边滑入 |
+| `pop_bounce` | 从下方弹出 |
+| `quote_drift` | 引用卡飘入 |
+| `stats_pulse` | 数据卡脉冲 |
+| `stagger_list` | 列表项逐条延迟入场（0.13s/项） |
+| `number_roll` | 数字从 0 滚动到目标值（0.9s） |
+| `mask_reveal` | 从左到右遮罩擦入（0.45s） |
+| `quote_build` | 引用卡标题先出、正文延迟 0.3s 淡入 |
+| `scan_highlight` | 扫光从左到右逐词点亮标题（0.9s） |
 
-- 触发卡侧边逻辑
-- 触发时间对齐
-- 平台画布尺寸
-- 基础渲染流程
+**风格联动（5 种，位于 `assets/templates/styles/`）：**
+`tech` / `business` / `knowledge` / `emotional` / `podcast`
+每种风格绑定：模板族 + 字体 preset + 动效 preset + 字幕高亮色
 
-### 2.4 产品化文档
+### 2.3 自动模板匹配
 
-已完成文档：
+- `src/utils/template_matcher.py` 按卡片语义自动分配模板
+- 支持家族识别：`data / quote / step / person / compare / company / default`
+- **AI hint 直连**：AI 输出的 `card_template_hint` 字段优先级高于自动匹配
+- AI Prompt（`AUTO_SYSTEM_PROMPT`）已内置 12 个模板名的使用说明和示例
 
-- `README.md`
-- `docs/PRODUCT_STRATEGY.md`
-- `docs/PRODUCT_AUTOMATION_PRD.md`
-- `docs/AI_EXECUTION_BACKLOG.md`
+### 2.4 WebUI 全自动模式
 
-## 3. 当前未完成
+**主流程（一键完成）：**
+1. 上传视频 → Whisper 转录字幕
+2. AI 全自动分析 → 生成两层信息卡 YAML
+3. 触发卡时间对齐 + 侧边判定
+4. 自动模板匹配（或采用 AI hint）
+5. 应用风格联动 → 渲染输出视频
 
-### 3.1 视觉层短板
+**用户控件（全自动模式左列，始终可见）：**
+- 输出平台 / 视觉风格 / 品牌主色 / 自动策略强度 / AI API Key
+- 高级设置（折叠）：AI 服务商 / Whisper 模型 / 语言 / 卡片密度 / 表达强度
 
-已完成基础层：
+**快速重渲染（跳过 Whisper + AI，节省 60~120s）：**
+- 生成后修改偏好 → 点"按当前偏好重生成"
+- `state_subtitles`（gr.State）和 `state_yaml`（gr.State）缓存上次结果
 
-- 卡片模板系统底座
-- 字体 preset 系统底座
-- 动效 preset 系统底座
+**结果页：**
+- 结果摘要 HTML 卡（风格徽章、平台、卡片数、字幕数、文件大小）
+- 5 个风格快切按钮（科技/商业/知识/情绪/播客），复用缓存直接重渲染
+- 卡片 JSON 展示区 + 一键导入手动编辑区
 
-已新增动效：
+### 2.5 卡片质量自检（card_qa）
 
-- `stagger_list`：列表项逐条延迟出现（每项间隔 0.13s，各自独立淡入）
-- `number_roll`：数字从 0 滚动到目标值（1 秒 ease-out 滚完）
+文件：`src/utils/card_qa.py`
 
-已完成：
+每次 `auto_process_video` 和 `auto_rerender_video` 完成后自动运行，结果附加在状态栏。
 
-- 结果页重构：结果摘要 HTML 卡（风格徽章、平台、卡片数、字幕数、文件大小）
-- 风格一键快切：5 个快切按钮（科技/商业/知识/情绪/播客），复用缓存跳过 Whisper + AI
+检测项：
+- 卡片数量（过少 / 过多 / 为零）
+- 标题长度（> 20 字警告）
+- 要点长度（> 30 字提示）
+- 触发卡缺少 `trigger_keyword`
+- 时间区间无效（end ≤ start）
+- 结构卡/触发卡持续时间过短
+- 同层卡片时间重叠 > 0.5s
+- 卡片时间超出视频范围
 
-已完成：
+输出：0~100 质量评分 + 分级问题报告（❌错误 / ⚠️警告 / ℹ️提示）
 
-- 结果页重构：结果摘要 HTML 卡（风格徽章、平台、卡片数、字幕数、文件大小）
-- 风格一键快切：5 个快切按钮（科技/商业/知识/情绪/播客），复用缓存跳过 Whisper + AI
-- 首页输入收敛：核心 5 参数前置（平台/风格/品牌色/策略/AI Key），技术参数折叠进"高级设置"
+### 2.6 测试覆盖
 
-视觉层仍有提升空间：
+| 测试文件 | 覆盖内容 |
+|---------|---------|
+| `tests/test_side_logic.py` | 触发卡侧边锁定逻辑 |
+| `tests/test_trigger_alignment.py` | 时间对齐 |
+| `tests/test_output_platform.py` | 平台画布尺寸 |
+| `tests/test_animation_presets.py` | 动效 preset 加载 |
+| `tests/test_card_templates.py` | 模板加载与字段 |
+| `tests/test_style_presets.py` | 风格 preset 加载 |
+| `tests/test_template_matcher.py` | 自动模板匹配路由 |
+| `tests/test_webui_auto_preferences.py` | WebUI 偏好开关 |
 
-- 丰富模板资产（更多卡片样式变体）
-- 丰富动效资产（更多动效 preset）
+所有测试使用 `python tests/test_xxx.py` 直接运行（不需要 pytest）。
 
-### 3.2 自动识别仍有边界
+## 3. 当前未完成 / 已知边界
 
-已知边界：
+### 3.1 Whisper 转录质量
 
-- 某些人名 / 品牌 / 外文词，如果 Whisper 转录偏差较大，可能无法稳定校正
-- 当前策略在识别不到可靠字幕锚点时会选择“隐藏 trigger 卡”，以防剧透
-- 这意味着：宁可少出，也不提前泄密
+- 人名 / 品牌 / 外文词转录偏差时，触发卡时间对齐可能不准
+- 当前策略：无可靠锚点时隐藏 trigger 卡（宁可少出，不提前泄密）
+- 这是**刻意保留的保守策略**，不是 bug
 
-这是当前刻意保留的保守策略，不是 bug。
+### 3.2 字幕后处理（未做）
 
-## 4. 当前建议的下一步
+- 过短字幕段（< 0.5s）合并逻辑未实现
+- 没有人名/品牌词的纠错词典
 
-下一轮开发建议只做一件大事：
+### 3.3 卡片渲染细节
 
-> 开始做更高阶的结果页与偏好重生成体验
+- `compare_card` 双列布局在渲染层尚未实现（YAML 已定义，但渲染器仍走通用 list 逻辑）
+- `person_card` 的副标题显示依赖 `card.subtitle` 字段，AI 生成不保证填写
+- `scan_highlight` 动效对中文分词无感知，按空格切词，中文连续文本效果有限
 
-原因：
+## 4. 推荐下一步
 
-- 当前自动链路已经可用
-- 模板、字体、动效、风格联动、自动模板匹配、WebUI 简化入口六层已经具备基础能力
-- 下一步最值钱的是把“生成结果后的二次调优”做得更顺手
+按价值从高到低：
 
-当前已完成的模板 / 字体 / 动效底座范围：
+1. **字幕后处理**：合并过短字幕段 + 人名词典纠错，提升触发卡时间精度
+2. **compare_card 渲染实现**：在 `card_renderer._draw_list` 中识别 `compare_card` 模板并渲染双列布局
+3. **scan_highlight 中文分词优化**：按字/词切分而非空格，使扫光效果在中文中自然
+4. **卡片时间线预览**：在结果页展示卡片在视频时间轴上的分布（HTML/SVG 可视化）
 
-- `InfoCard.template` 字段已接入数据结构与配置加载
-- 已新增模板注册表 `src/infocard/template_registry.py`
-- 已提供首批模板定义 `assets/templates/cards/*.yaml`
-- 渲染器已开始按模板覆盖 surface / spacing / badge / style 细节
-- 已新增字体 preset 注册表 `assets/fonts/presets/*.yaml`
-- 卡片模板现在可绑定 `font_preset`，影响标题/正文/数字的字体系
-- 已新增动效 preset 注册表 `assets/animations/presets/*.yaml`
-- 卡片模板现在可绑定 `animation_preset`，结构卡 / 触发卡 / 标题卡可自动带不同出场语言
-- 已新增风格 preset 注册表 `assets/templates/styles/*.yaml`
-- CLI / WebUI 已开始支持显式选择整片风格
-- 已新增自动模板匹配策略层，`auto` 模式下也会按卡片语义分配模板
-- WebUI 全自动模式已开始引入“卡片密度 / 表达强度 / 自动策略”三类高价值偏好开关
-- WebUI 全自动模式现在会展示本次生成的卡片 JSON，并可一键导入手动编辑区做二次微调
-- WebUI 全自动模式已增加“按当前偏好重生成”入口，便于生成后快速出下一版
-- 下一步重点是把结果页重生成继续扩展成“切换偏好后快速出多版”的二次调优流
+## 5. 关键文件索引
 
-## 5. 推荐接手顺序
+| 文件 | 职责 |
+|------|------|
+| `webui.py` | Gradio WebUI，全自动模式主流程 |
+| `src/video_processor.py` | 视频帧渲染主循环 |
+| `src/infocard/card_renderer.py` | 所有卡片样式绘制（list/quote/stats/steps/highlight） |
+| `src/infocard/card_data.py` | InfoCard / TitleCard 数据结构 |
+| `src/infocard/card_config_loader.py` | YAML/JSON → InfoCard 解析 |
+| `src/infocard/template_registry.py` | 模板 YAML 自动发现加载 |
+| `src/ai_generator/card_generator.py` | AI 生成 + 解析（含 card_template_hint）|
+| `src/ai_generator/trigger_time_aligner.py` | 触发卡时间对齐 |
+| `src/utils/animation.py` | AnimationEngine（所有动效计算） |
+| `src/utils/template_matcher.py` | 自动模板路由策略 |
+| `src/utils/style_presets.py` | 风格 preset 加载 |
+| `src/utils/card_qa.py` | 卡片质量自检 |
+| `assets/templates/cards/` | 12 个卡片模板 YAML |
+| `assets/templates/styles/` | 5 个风格 YAML |
+| `assets/animations/presets/` | 10 个动效 YAML |
+| `assets/fonts/presets/` | 5 个字体 YAML |
 
-新的 AI / 工程师接手时，建议顺序：
+## 6. 最近重要提交（最新在前）
 
-1. 阅读本文件
-2. 阅读 `docs/AI_EXECUTION_BACKLOG.md`
-3. 查看以下核心代码：
-   - `src/video_processor.py`
-   - `src/ai_generator/trigger_time_aligner.py`
-   - `src/subtitle/whisper_transcriber.py`
-   - `src/infocard/card_renderer.py`
-4. 再决定是继续做自动链路，还是开始视觉模板层
+```
+4d05e01  feat: card QA module + AI template hint integration
+70bf37b  feat: complete template & animation asset set
+21e58bc  feat: add mask_reveal + quote_build; person_card + compare_card; simplify auto mode UI
+d893131  feat: result page - summary card + style quick-switch buttons
+52c61ef  feat: fast re-render + stagger_list / number_roll animation presets
+```
 
-## 6. 当前优先级
+## 7. 新 AI 接手时的快速指令
 
-P0：
+直接把下面这段给新 AI：
 
-- 保持现有 trigger 自动时机 / 防剧透逻辑稳定
-- 不要破坏平台画布渲染
-
-P1：
-
-- WebUI 简化入口
-
-P2：
-
-- 丰富模板资产
-- 丰富动效资产
-
-P3：
-
-- WebUI 高层偏好开关整理
-- 自动模板匹配
-
-## 7. 最近重要提交
-
-用于快速定位最近阶段的里程碑：
-
-- `b02fef5` `feat: improve trigger timing and gesture-driven card placement`
-- `74e48a0` `fix: avoid spoiler trigger cards and honor platform layouts`
-- `9d6004b` `docs: add product strategy and automation roadmap`
-- `de2aaa3` `feat: add card template foundation`
-- `b341be9` `feat: add font preset foundation`
-- `a6bd6be` `feat: add animation preset foundation`
-
-## 8. 重启会话时可直接复用的提示
-
-如果要让新的 AI 快速接手，可以直接给它这段指令：
-
-> 先阅读 `docs/STATUS.md` 和 `docs/AI_EXECUTION_BACKLOG.md`。  
-> 当前自动触发、手势侧边、防剧透、平台画布都已基本可用。  
-> 模板 / 字体 / 动效 / 风格联动基础层已经接上。  
-> 下一步优先做自动模板匹配和 WebUI 简化入口，不要先大改底层触发逻辑。  
-> 修改时注意不要破坏 `tests/test_side_logic.py`、`tests/test_trigger_alignment.py`、`tests/test_output_platform.py` 的行为。
+> 先阅读 `docs/STATUS.md` 和 `docs/AI_EXECUTION_BACKLOG.md`。
+>
+> 当前状态：底层触发链路稳定，视觉模板/动效/风格联动完整，WebUI 全自动模式可用。
+>
+> 已有 12 个卡片模板、10 个动效 preset、5 个风格，全部通过 YAML 文件定义，自动加载，无需手动注册。
+>
+> AI 生成卡片时可直接输出 `card_template_hint` 字段指定模板，优先级高于自动匹配。
+>
+> 生成后自动运行质检（`src/utils/card_qa.py`），结果显示在 WebUI 状态栏。
+>
+> **不要破坏的行为**：
+> - trigger 防剧透保护（无锚点时不出现）
+> - trigger 时间对齐逻辑
+> - 平台画布直接渲染（不是后裁切）
+> - 所有 `tests/test_*.py` 均应通过
+>
+> 建议下一步：字幕后处理 / compare_card 渲染实现 / scan_highlight 中文分词优化 / 时间线预览。

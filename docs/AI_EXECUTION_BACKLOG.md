@@ -55,6 +55,16 @@
 - [x] AI Prompt 升级：输出 card_template_hint 字段，parse_to_cards 自动提升为 template，优先级高于自动匹配
 - [x] 卡片质量自检（card_qa）：数量/标题/时间/重叠检测，0~100 评分，生成后自动展示在状态栏
 
+**以上所有项目均已完成（2026-04-26）。**
+
+未来可继续推进的方向：
+
+- [ ] 字幕后处理：合并过短字幕段（< 0.5s）+ 人名/品牌词纠错词典，提升触发卡时间精度
+- [ ] compare_card 渲染实现：`card_renderer` 识别 compare_card 模板，渲染真正的双列对比布局
+- [ ] scan_highlight 中文分词优化：按字/词切分代替空格切分，使扫光在中文中自然
+- [ ] 卡片时间线预览：结果页展示卡片在视频时间轴上的分布（HTML/SVG 可视化）
+- [ ] Whisper 转录优化：词级时间戳（word_timestamps=True），提升触发卡对齐精度
+
 已完成前置基础：
 
 - [x] trigger 自动对齐
