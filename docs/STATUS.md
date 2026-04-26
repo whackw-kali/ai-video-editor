@@ -107,6 +107,7 @@
 **启动体验：**
 - `webui.py` / `main.py` 入口已增加缺依赖提示
 - 当用户误用系统 Python 而不是项目 `venv` 时，会直接提示改用 `./venv/bin/python ...`、`source venv/bin/activate` 或 `start_webui.command`
+- WebUI 端口现支持 `GRADIO_SERVER_PORT` / `GRADIO_SERVER_NAME` 环境变量，且已兼容新版 Gradio 的 `theme/css` 启动方式
 
 ### 2.5 卡片质量自检（card_qa）
 

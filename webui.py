@@ -8,6 +8,7 @@ import sys
 import json
 import shutil
 import tempfile
+import os
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -1162,19 +1163,19 @@ def import_auto_cards_to_manual(auto_cards_json: str, current_manual_json: str) 
 
 
 # ── UI 布局 ────────────────────────────────────────────────────────────
-with gr.Blocks(
-    title="AI 视频剪辑工具",
-    theme=gr.themes.Base(
-        primary_hue="cyan",
-        neutral_hue="slate",
-        font=["Noto Sans SC", "sans-serif"],
-    ),
-    css="""
-    .title-text { font-size: 1.5rem; font-weight: bold; color: #00d4ff; }
-    .card-editor textarea { font-family: monospace; font-size: 13px; }
-    .ai-section { border: 1px solid #00d4ff33; border-radius: 8px; padding: 4px; }
-    """,
-) as demo:
+APP_THEME = gr.themes.Base(
+    primary_hue="cyan",
+    neutral_hue="slate",
+    font=["Noto Sans SC", "sans-serif"],
+)
+
+APP_CSS = """
+.title-text { font-size: 1.5rem; font-weight: bold; color: #00d4ff; }
+.card-editor textarea { font-family: monospace; font-size: 13px; }
+.ai-section { border: 1px solid #00d4ff33; border-radius: 8px; padding: 4px; }
+"""
+
+with gr.Blocks(title="AI 视频剪辑工具") as demo:
 
     gr.Markdown("""
     # 🎬 AI 视频剪辑自动化工具
@@ -1724,11 +1725,17 @@ with gr.Blocks(
 
 
 if __name__ == "__main__":
+    server_name = os.getenv("GRADIO_SERVER_NAME", "0.0.0.0")
+    server_port = int(os.getenv("GRADIO_SERVER_PORT", "7860"))
+    browser_host = "localhost" if server_name == "0.0.0.0" else server_name
+
     print("启动 AI 视频剪辑 Web UI...")
-    print("浏览器访问: http://localhost:7860")
+    print(f"浏览器访问: http://{browser_host}:{server_port}")
     demo.launch(
-        server_name="0.0.0.0",
-        server_port=7860,
+        server_name=server_name,
+        server_port=server_port,
         share=False,
         show_error=True,
+        theme=APP_THEME,
+        css=APP_CSS,
     )
