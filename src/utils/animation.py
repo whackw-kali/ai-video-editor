@@ -243,6 +243,62 @@ class AnimationEngine:
 
         return rolled + suffix
 
+    # ── mask_reveal：卡片擦入进度 [0.0, 1.0] ───────────────────────────────
+
+    def get_mask_reveal_progress(self, card, current_time: float) -> float:
+        """
+        mask_reveal 动效下，返回卡片当前擦入进度 [0.0, 1.0]。
+        0.0 = 完全遮住（不可见），1.0 = 完全显示。
+        非 mask_reveal preset 时返回 1.0（不裁剪）。
+        调用方可据此裁剪卡片宽度：visible_w = int(card_w * progress)。
+        """
+        preset = self._resolve_preset(card)
+        if str(preset.get("name", "")) != "mask_reveal":
+            return 1.0
+
+        fade_in  = self._resolve_fade_in(card)
+        elapsed  = max(0.0, current_time - card.start_time)
+
+        if elapsed <= 0:
+            return 0.0
+        if fade_in <= 0 or elapsed >= fade_in:
+            return 1.0
+
+        raw  = elapsed / fade_in
+        ease = str(preset.get("reveal_ease", "ease_out"))
+        return self._apply_easing(ease, raw)
+
+    # ── quote_build：正文延迟淡入 alpha ─────────────────────────────────────
+
+    def get_quote_body_alpha(self, card, current_time: float) -> float:
+        """
+        quote_build 动效下，返回正文部分的 alpha [0.0, 1.0]。
+        正文在卡片出现后延迟 body_delay 秒才开始淡入。
+        非 quote_build preset 时返回整卡 alpha（行为与旧版一致）。
+        """
+        preset = self._resolve_preset(card)
+        if str(preset.get("name", "")) != "quote_build":
+            # 降级：返回整卡 alpha
+            return self.get_alpha(card, current_time)
+
+        body_delay   = float(preset.get("body_delay",   0.30))
+        body_fade_in = float(preset.get("body_fade_in", 0.28))
+
+        card_alpha   = self.get_alpha(card, current_time)
+        if card_alpha <= 0.0:
+            return 0.0
+
+        body_start = card.start_time + body_delay
+        elapsed    = max(0.0, current_time - body_start)
+
+        if elapsed <= 0:
+            return 0.0
+        if body_fade_in <= 0 or elapsed >= body_fade_in:
+            return card_alpha
+
+        raw = elapsed / body_fade_in
+        return self._ease_out(raw) * card_alpha
+
     # ── 字幕 alpha ──────────────────────────────────────────────────────────
 
     def get_subtitle_alpha(

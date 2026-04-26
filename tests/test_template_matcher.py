@@ -19,9 +19,13 @@ def run_test():
 
     matched = auto_match_templates(cards)
     assert matched[0].template == "stats_bold"
-    assert matched[1].template == "tech_glass"
+    assert matched[1].template == "person_card"   # 含"创始人"关键词，路由至人物卡模板
     assert matched[2].template == "knowledge_board"
     assert matched[3].template == "quote_editorial"
+
+    # 对比卡路由测试
+    compare_card = InfoCard(title="两者对比", style="list", layer="structure", items=["iPhone vs Android"])
+    assert auto_match_templates([compare_card])[0].template == "compare_card"
 
     presets = load_style_presets()
     business = presets["business"]

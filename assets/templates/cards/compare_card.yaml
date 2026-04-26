@@ -1,0 +1,24 @@
+name: compare_card
+style: list
+font_preset: tech
+animation_preset: pop_bounce
+surface:
+  alpha: 0.90
+  radius: 18
+  border_width: 2
+spacing:
+  padding_x: 22
+  padding_y: 18
+  label_gap: 6
+  title_gap: 10
+  item_gap: 9
+compare:
+  divider_width: 1     # 中间分隔线宽度
+  divider_alpha: 80
+  col_a_accent: "#00D4FF"   # 左列强调色（默认，品牌色覆盖）
+  col_b_accent: "#FF6B35"   # 右列强调色
+trigger_badge:
+  alpha: 220
+  prefix: "⚡ "
+title:
+  max_lines: 1

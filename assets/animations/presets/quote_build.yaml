@@ -1,0 +1,13 @@
+name: quote_build
+# 引用卡：标题先出，正文延迟淡入，营造"逐步揭示"感
+animation: fade
+fade_in: 0.30
+fade_out: 0.25
+easing_in: ease_out
+easing_out: ease_in
+offset:
+  x: 0
+  y: 0
+# quote_build 专属参数
+body_delay: 0.30      # 正文相对卡片出现时刻的延迟（秒）
+body_fade_in: 0.28    # 正文自身的淡入时长（秒）

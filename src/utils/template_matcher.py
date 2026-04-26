@@ -20,6 +20,10 @@ PERSON_MARKERS = (
 COMPANY_MARKERS = (
     "公司", "平台", "集团", "品牌", "企业", "组织", "产品", "app", "应用",
 )
+COMPARE_MARKERS = (
+    "对比", "vs", "versus", "比较", "优劣", "区别", "差异", "相比",
+    "前者", "后者", "一方面", "另一方面",
+)
 QUOTE_MARKERS = (
     "说过", "表示", "认为", "强调", "提到", "指出", "金句", "原话",
 )
@@ -75,6 +79,10 @@ def choose_template_for_card(card: InfoCard, style_preset: dict | None = None) -
         return "stats_bold"
     if family in ("step",):
         return "steps_minimal" if layer == "trigger" else "knowledge_board"
+    if family in ("person",):
+        return "person_card"
+    if family in ("compare",):
+        return "compare_card"
 
     if layer == "trigger":
         return "tech_glass"
@@ -97,6 +105,8 @@ def infer_card_family(card: InfoCard) -> str:
         return "quote"
     if getattr(card, "style", "") == "steps" or _contains_any(text, STEP_MARKERS):
         return "step"
+    if _contains_any(text, COMPARE_MARKERS):
+        return "compare"
     if _contains_any(text, PERSON_MARKERS):
         return "person"
     if _contains_any(text, COMPANY_MARKERS):

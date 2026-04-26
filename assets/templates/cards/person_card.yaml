@@ -1,0 +1,27 @@
+name: person_card
+style: list
+font_preset: business
+animation_preset: directional_slide
+surface:
+  alpha: 0.92
+  radius: 22
+  border_width: 1
+spacing:
+  padding_x: 26
+  padding_y: 20
+  label_gap: 5
+  title_gap: 8
+  item_gap: 7
+badge:
+  shape: pill          # 人物卡用圆形徽章
+  prefix: "👤 "
+trigger_badge:
+  alpha: 220
+  prefix: "👤 "
+title:
+  max_lines: 1
+  font_scale: 1.12     # 人物名稍大
+subtitle:
+  show: true           # 显示职位/身份副标题
+  font_scale: 0.82
+  alpha: 0.72

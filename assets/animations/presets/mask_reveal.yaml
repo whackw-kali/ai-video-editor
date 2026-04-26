@@ -1,0 +1,13 @@
+name: mask_reveal
+# 卡片从左到右擦入（mask wipe），适合标题卡/结构卡
+animation: mask
+fade_in: 0.45
+fade_out: 0.22
+easing_in: ease_out
+easing_out: ease_in
+offset:
+  x: 0
+  y: 0
+# mask_reveal 专属参数
+reveal_direction: left_to_right   # 擦入方向
+reveal_ease: ease_out              # 擦入缓动

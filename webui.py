@@ -1154,7 +1154,56 @@ with gr.Blocks(
         with gr.Column(scale=1):
             auto_video_input = gr.Video(label="上传视频", sources=["upload"])
 
+            # ── 核心参数（始终可见）────────────────────────────────
             with gr.Group():
+                with gr.Row():
+                    auto_output_platform = gr.Dropdown(
+                        choices=[
+                            ("YouTube 横屏 16:9（默认）", "youtube"),
+                            ("抖音 / Reels / Shorts 竖屏 9:16", "douyin"),
+                            ("微信视频号 竖版 6:7", "wechat"),
+                            ("Instagram 方形 1:1", "instagram"),
+                        ],
+                        value="youtube",
+                        label="输出平台",
+                    )
+                    auto_style_preset = gr.Dropdown(
+                        choices=[
+                            ("自动保持内容主题", "auto"),
+                            ("科技", "tech"),
+                            ("商业", "business"),
+                            ("知识", "knowledge"),
+                            ("情绪", "emotional"),
+                            ("播客", "podcast"),
+                        ],
+                        value="auto",
+                        label="视觉风格",
+                    )
+                with gr.Row():
+                    auto_brand_color = gr.Textbox(
+                        label="品牌主色（HEX，可选）",
+                        placeholder="#00D4FF",
+                        lines=1,
+                    )
+                    auto_strategy_strength = gr.Dropdown(
+                        choices=[
+                            ("平衡（推荐）", "balanced"),
+                            ("保守", "conservative"),
+                            ("积极", "aggressive"),
+                        ],
+                        value="balanced",
+                        label="自动策略",
+                    )
+                auto_ai_key = gr.Textbox(
+                    label="AI API Key（DeepSeek / OpenAI / Qwen）",
+                    placeholder="sk-...",
+                    type="password",
+                    lines=1,
+                )
+
+            # ── 高级设置（折叠）──────────────────────────────────
+            with gr.Accordion("⚙️ 高级设置", open=False):
+                gr.Markdown("<small style='color:#888'>以下参数保持默认即可，有需要时再调整。</small>")
                 with gr.Row():
                     auto_ai_provider = gr.Dropdown(
                         ["deepseek", "openai", "qwen"],
@@ -1170,18 +1219,6 @@ with gr.Blocks(
                         ["zh", "en", "ja", "ko", "auto"],
                         value="zh",
                         label="语言",
-                    )
-                    auto_style_preset = gr.Dropdown(
-                        choices=[
-                            ("自动保持内容主题", "auto"),
-                            ("科技", "tech"),
-                            ("商业", "business"),
-                            ("知识", "knowledge"),
-                            ("情绪", "emotional"),
-                            ("播客", "podcast"),
-                        ],
-                        value="auto",
-                        label="视觉风格",
                     )
                 with gr.Row():
                     auto_card_density = gr.Dropdown(
@@ -1202,22 +1239,11 @@ with gr.Blocks(
                         value="balanced",
                         label="表达强度",
                     )
-                    auto_strategy_strength = gr.Dropdown(
-                        choices=[
-                            ("平衡（推荐）", "balanced"),
-                            ("保守", "conservative"),
-                            ("积极", "aggressive"),
-                        ],
-                        value="balanced",
-                        label="自动策略",
-                    )
-                auto_ai_key = gr.Textbox(
-                    label="AI API Key（DeepSeek / OpenAI / Qwen）",
-                    placeholder="sk-...",
-                    type="password",
-                    lines=1,
+                gr.Markdown(
+                    "<small style='color:#888'>品牌色会覆盖卡片主题色和字幕高亮色。竖屏模式需要 ffmpeg。</small>"
                 )
 
+            # ── 自动配乐（折叠）──────────────────────────────────
             with gr.Accordion("🎵 自动配乐（可选）", open=False):
                 auto_enable_music = gr.Checkbox(label="启用自动配乐", value=False)
                 auto_music_key = gr.Textbox(
@@ -1229,27 +1255,6 @@ with gr.Blocks(
                 auto_music_vol = gr.Slider(
                     minimum=0.05, maximum=0.5, value=0.25, step=0.05,
                     label="背景音乐音量",
-                )
-
-            with gr.Accordion("🎨 输出设置", open=False):
-                with gr.Row():
-                    auto_output_platform = gr.Dropdown(
-                        choices=[
-                            ("YouTube 横屏 16:9（默认）", "youtube"),
-                            ("抖音 / Reels / Shorts 竖屏 9:16", "douyin"),
-                            ("微信视频号 竖版 6:7", "wechat"),
-                            ("Instagram 方形 1:1", "instagram"),
-                        ],
-                        value="youtube",
-                        label="输出平台",
-                    )
-                    auto_brand_color = gr.Textbox(
-                        label="品牌主色（HEX，可选）",
-                        placeholder="#00D4FF",
-                        lines=1,
-                    )
-                gr.Markdown(
-                    "<small style='color:#888'>品牌色会覆盖卡片主题色和字幕高亮色。竖屏模式需要 ffmpeg。</small>"
                 )
 
             with gr.Row():

@@ -47,6 +47,9 @@
 - [x] 快速重渲染（重生成跳过 Whisper + AI，节省 60~120s）
 - [x] 动效扩充：stagger_list（列表项逐条入场）/ number_roll（数字滚动）
 - [x] 结果页重构：结果摘要卡 + 风格一键快切（5 个快切按钮复用缓存）
+- [x] WebUI 全自动模式首页收敛：核心参数前置，技术参数折叠进高级设置
+- [x] 新增卡片模板资产：person_card（人物卡）+ compare_card（对比卡），匹配策略已接入
+- [x] 新增动效 preset：mask_reveal（遮罩擦入）+ quote_build（引用正文延迟淡入）
 
 已完成前置基础：
 

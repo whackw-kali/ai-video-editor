@@ -422,8 +422,17 @@ class InfoCardRenderer:
                    current_time: float = 0.0) -> Image.Image:
         style = self._metrics(card)["style_override"]
 
+        # mask_reveal：需要对卡片做水平裁剪，先快照
+        mask_progress = self._anim_engine.get_mask_reveal_progress(card, current_time)
+        need_mask = mask_progress < 0.999
+        pil_before = pil.copy() if need_mask else None
+
+        # quote_build：正文独立 alpha
+        quote_body_alpha = self._anim_engine.get_quote_body_alpha(card, current_time)
+
         if style == "quote":
-            pil = self._draw_quote(pil, card, side, y, card_h, alpha, x_offset)
+            pil = self._draw_quote(pil, card, side, y, card_h, alpha, x_offset,
+                                   body_alpha=quote_body_alpha)
         elif style == "stats":
             pil = self._draw_stats(pil, card, side, y, card_h, alpha, x_offset,
                                    current_time=current_time)
@@ -441,6 +450,17 @@ class InfoCardRenderer:
             if kw:
                 pil = self._draw_trigger_badge(pil, card, side, y, card_h,
                                                alpha, kw, x_offset)
+
+        # mask_reveal 后处理：用快照还原被裁剪的区域
+        if need_mask and pil_before is not None:
+            card_x  = self._card_x(side) + x_offset
+            visible_w = int(self.card_w * mask_progress)
+            clip_x  = card_x + visible_w          # 从这里开始还原为背景
+            if clip_x < self.w:
+                # 将 pil_before 中裁剪区域粘回
+                clip_region = pil_before.crop((clip_x, y, self.w, y + card_h))
+                pil.paste(clip_region, (clip_x, y))
+
         return pil
 
     def _draw_trigger_badge(self, pil, card, side, y, card_h,
@@ -565,12 +585,18 @@ class InfoCardRenderer:
 
     # ── 样式 2：quote（引言/金句卡）──────────────────────────────────────
 
-    def _draw_quote(self, pil, card, side, y, card_h, alpha, x_offset=0):
+    def _draw_quote(self, pil, card, side, y, card_h, alpha, x_offset=0,
+                    body_alpha: float = -1.0):
+        """
+        body_alpha: 正文部分的独立 alpha（用于 quote_build 动效）。
+                    -1.0 表示使用整卡 alpha（向后兼容默认值）。
+        """
         s  = self._style(card.theme)
         m  = self._metrics(card)
         f  = self._fonts(card)
         x  = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
+        ba_body = alpha if body_alpha < 0 else body_alpha  # 正文 alpha
 
         layer = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
         draw  = ImageDraw.Draw(layer)
@@ -585,28 +611,29 @@ class InfoCardRenderer:
         tx = x + m["padding_x"] + 8
         ty = y + m["padding_y"]
 
-        # 装饰引号
+        # 装饰引号（跟随整卡 alpha）
         _draw(draw, (tx, ty), "❝", f["deco"],
               (*s["accent"], int(180 * alpha)))
         _, qh = get_text_size("❝", f["deco"])
         ty += qh + 4
 
-        # 引言正文（自动换行）
+        # 引言正文（使用 ba_body，quote_build 时延迟淡入）
         lines = self._wrap(card.title or "", self.card_w - m["padding_x"] * 2 - 8, f["quote"])
         for ln in lines:
             self._draw_hl(draw, ln, tx, ty, f["quote"],
-                          s["title"], card.highlight_words, s["accent"])
+                          s["title"], card.highlight_words, s["accent"],
+                          alpha_override=ba_body)
             _, lh = get_text_size(ln or "A", f["quote"])
             ty += lh + 4
 
-        # 分隔线 + 来源
+        # 分隔线 + 来源（使用 ba_body）
         if card.subtitle:
             ty += 8
             draw.line([tx, ty, x + self.card_w - m["padding_x"], ty],
-                      fill=(*s["accent"], int(m["quote_separator_alpha"] * alpha)), width=1)
+                      fill=(*s["accent"], int(m["quote_separator_alpha"] * ba_body)), width=1)
             ty += 8
             _draw(draw, (tx, ty), f"— {card.subtitle}", f["body"],
-                  (*s["sub"], int(200 * alpha)))
+                  (*s["sub"], int(200 * ba_body)))
 
         return Image.alpha_composite(pil, layer)
 
