@@ -381,6 +381,7 @@ class AICardGenerator:
         subtitle_segments: list[dict],
         video_duration: float = None,
         save_yaml_to: str = None,
+        extra_instruction: str = "",
     ):
         """
         全自动模式：AI 分析全文 → 生成包含时间/内容/风格的完整卡片配置。
@@ -400,6 +401,8 @@ class AICardGenerator:
             f"字幕内容（带时间戳）：\n{subtitle_text}\n\n"
             f"请全自动分析并生成信息卡配置。info 卡的 end_time 统一设为 {duration:.0f}（视频结束）。"
         )
+        if extra_instruction:
+            user_content += f"\n\n额外要求：{extra_instruction}"
 
         print(f"[AICardGenerator] 全自动生成模式，分析 {len(subtitle_segments)} 段字幕...")
         client = self._get_client()

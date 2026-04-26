@@ -220,6 +220,49 @@ def _collect_term_candidates(cards, keywords):
     return terms
 
 
+def _build_auto_generation_direction(
+    style_preset: str,
+    card_density: str,
+    expression_strength: str,
+    strategy_strength: str,
+) -> str:
+    parts = []
+
+    if style_preset != "auto":
+        style_labels = {
+            "tech": "整体视觉偏科技感",
+            "business": "整体视觉偏商业分析感",
+            "knowledge": "整体视觉偏知识讲解感",
+            "emotional": "整体视觉偏情绪表达感",
+            "podcast": "整体视觉偏播客口播感",
+        }
+        if style_preset in style_labels:
+            parts.append(style_labels[style_preset])
+
+    density_labels = {
+        "compact": "卡片密度偏精简，只保留最有价值的结构卡和触发卡",
+        "balanced": "卡片密度保持标准，不要过多也不要过少",
+        "rich": "卡片密度可以更丰富，但仍避免重复和堆砌",
+    }
+    parts.append(density_labels.get(card_density, density_labels["balanced"]))
+
+    expression_labels = {
+        "steady": "表达强度偏稳重，少用过强视觉冲击",
+        "balanced": "表达强度保持平衡，信息清晰且有一定节奏感",
+        "bold": "表达强度可以更抓眼，重点卡片更突出",
+    }
+    parts.append(expression_labels.get(expression_strength, expression_labels["balanced"]))
+
+    strategy_labels = {
+        "conservative": "自动策略偏保守，宁可少出卡，也不要误触发或提前剧透",
+        "balanced": "自动策略保持平衡，优先稳定和自然",
+        "aggressive": "自动策略可更积极一些，适当提高触发卡覆盖率，但仍避免明显剧透",
+    }
+    parts.append(strategy_labels.get(strategy_strength, strategy_labels["balanced"]))
+
+    return "；".join(parts)
+
+
 def auto_process_video(
     video_file,
     ai_provider: str,
@@ -227,6 +270,9 @@ def auto_process_video(
     whisper_model: str,
     whisper_lang: str,
     style_preset: str,
+    card_density: str,
+    expression_strength: str,
+    strategy_strength: str,
     enable_music: bool,
     music_api_key: str,
     music_volume: float,
@@ -280,10 +326,17 @@ def auto_process_video(
         from src.ai_generator.card_generator import AICardGenerator
         gen = AICardGenerator(provider=ai_provider, api_key=ai_api_key.strip())
         yaml_save_path = str(OUTPUT_DIR / "auto_generated_cards.yaml")
+        auto_direction = _build_auto_generation_direction(
+            style_preset=style_preset,
+            card_density=card_density,
+            expression_strength=expression_strength,
+            strategy_strength=strategy_strength,
+        )
         cards, keywords, yaml_text = gen.auto_generate_all(
             subtitle_segments,
             video_duration=video_duration,
             save_yaml_to=yaml_save_path,
+            extra_instruction=auto_direction,
         )
         subtitle_segments = correct_subtitles_with_terms(
             subtitle_segments,
@@ -391,6 +444,7 @@ def auto_process_video(
         f"📦 输出文件: {Path(output_path).name}  ({size_mb:.1f} MB)\n"
         f"🎙️ 字幕段数: {len(subtitle_segments)}\n"
         f"📋 信息卡数: {len(cards)}（主题: {theme} / 风格: {applied_style}）\n"
+        f"⚙️ 偏好: 密度={card_density} / 表达={expression_strength} / 策略={strategy_strength}\n"
         f"🔑 关键词: {kw_str}"
         f"{trigger_report}"
         f"{music_report}\n"
@@ -903,6 +957,34 @@ with gr.Blocks(
                         value="auto",
                         label="视觉风格",
                     )
+                with gr.Row():
+                    auto_card_density = gr.Dropdown(
+                        choices=[
+                            ("标准（推荐）", "balanced"),
+                            ("精简", "compact"),
+                            ("丰富", "rich"),
+                        ],
+                        value="balanced",
+                        label="卡片密度",
+                    )
+                    auto_expression_strength = gr.Dropdown(
+                        choices=[
+                            ("平衡（推荐）", "balanced"),
+                            ("稳重", "steady"),
+                            ("抓眼", "bold"),
+                        ],
+                        value="balanced",
+                        label="表达强度",
+                    )
+                    auto_strategy_strength = gr.Dropdown(
+                        choices=[
+                            ("平衡（推荐）", "balanced"),
+                            ("保守", "conservative"),
+                            ("积极", "aggressive"),
+                        ],
+                        value="balanced",
+                        label="自动策略",
+                    )
                 auto_ai_key = gr.Textbox(
                     label="AI API Key（DeepSeek / OpenAI / Qwen）",
                     placeholder="sk-...",
@@ -957,6 +1039,7 @@ with gr.Blocks(
         inputs=[
             auto_video_input, auto_ai_provider, auto_ai_key,
             auto_whisper_model, auto_whisper_lang, auto_style_preset,
+            auto_card_density, auto_expression_strength, auto_strategy_strength,
             auto_enable_music, auto_music_key, auto_music_vol,
             auto_brand_color, auto_output_platform,
         ],
