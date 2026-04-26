@@ -28,6 +28,9 @@ def transcribe_video(
     language: Optional[str] = "zh",
     cache_dir: Optional[str] = None,
     word_timestamps: bool = True,   # 默认开启词级时间戳
+    merge_short_segments: bool = True,
+    min_segment_duration: float = 0.6,
+    max_merge_gap: float = 0.18,
 ) -> list[dict]:
     """
     转录视频，返回带词级时间戳的字幕段列表。
@@ -38,7 +41,16 @@ def transcribe_video(
     """
     # ── 缓存检查 ──────────────────────────────────────────────────────────
     if cache_dir:
-        cache_path = _get_cache_path(video_path, model_size, language, cache_dir)
+        cache_path = _get_cache_path(
+            video_path,
+            model_size,
+            language,
+            cache_dir,
+            word_timestamps=word_timestamps,
+            merge_short_segments=merge_short_segments,
+            min_segment_duration=min_segment_duration,
+            max_merge_gap=max_merge_gap,
+        )
         if cache_path.exists():
             print(f"[Whisper] 使用缓存字幕: {cache_path}")
             with open(cache_path, "r", encoding="utf-8") as f:
@@ -50,11 +62,27 @@ def transcribe_video(
     except ImportError:
         segments = _transcribe_openai(video_path, model_size, language, word_timestamps)
 
+    if merge_short_segments:
+        segments = _merge_short_segments(
+            segments,
+            min_segment_duration=min_segment_duration,
+            max_merge_gap=max_merge_gap,
+        )
+
     print(f"[Whisper] 转录完成，共 {len(segments)} 段字幕")
 
     # ── 写缓存 ───────────────────────────────────────────────────────────
     if cache_dir:
-        cache_path = _get_cache_path(video_path, model_size, language, cache_dir)
+        cache_path = _get_cache_path(
+            video_path,
+            model_size,
+            language,
+            cache_dir,
+            word_timestamps=word_timestamps,
+            merge_short_segments=merge_short_segments,
+            min_segment_duration=min_segment_duration,
+            max_merge_gap=max_merge_gap,
+        )
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         with open(cache_path, "w", encoding="utf-8") as f:
             json.dump(segments, f, ensure_ascii=False, indent=2)
@@ -345,9 +373,88 @@ def _fmt(s: float) -> str:
     return f"{h:02d}:{m:02d}:{sec:02d},{ms:03d}"
 
 
-def _get_cache_path(video_path, model_size, language, cache_dir) -> Path:
+def _smart_join_text(left: str, right: str) -> str:
+    left = (left or "").strip()
+    right = (right or "").strip()
+    if not left:
+        return right
+    if not right:
+        return left
+
+    if left[-1].isspace() or right[0].isspace():
+        return f"{left}{right}".strip()
+
+    if re.match(r"[A-Za-z0-9]", left[-1]) and re.match(r"[A-Za-z0-9]", right[0]):
+        return f"{left} {right}"
+
+    return f"{left}{right}"
+
+
+def _merge_two_segments(left: dict, right: dict) -> dict:
+    left_words = list(left.get("words") or [])
+    right_words = list(right.get("words") or [])
+    return {
+        "start": round(float(left.get("start", 0.0)), 3),
+        "end": round(float(right.get("end", left.get("end", 0.0))), 3),
+        "text": _smart_join_text(left.get("text", ""), right.get("text", "")),
+        "words": left_words + right_words,
+    }
+
+
+def _merge_short_segments(
+    segments: list[dict],
+    min_segment_duration: float = 0.6,
+    max_merge_gap: float = 0.18,
+) -> list[dict]:
+    if not segments:
+        return segments
+
+    merged: list[dict] = []
+    current = dict(segments[0])
+    merge_count = 0
+
+    def _duration(seg: dict) -> float:
+        return float(seg.get("end", 0.0)) - float(seg.get("start", 0.0))
+
+    for next_seg in segments[1:]:
+        gap = float(next_seg.get("start", 0.0)) - float(current.get("end", 0.0))
+        current_short = _duration(current) < min_segment_duration
+        next_short = _duration(next_seg) < min_segment_duration
+
+        if gap <= max_merge_gap and (current_short or next_short):
+            current = _merge_two_segments(current, next_seg)
+            merge_count += 1
+            continue
+
+        merged.append(current)
+        current = dict(next_seg)
+
+    merged.append(current)
+
+    if merge_count:
+        print(f"[Whisper] 已合并 {merge_count} 处过短字幕碎段")
+    return merged
+
+
+def _get_cache_path(
+    video_path,
+    model_size,
+    language,
+    cache_dir,
+    word_timestamps: bool = True,
+    merge_short_segments: bool = True,
+    min_segment_duration: float = 0.6,
+    max_merge_gap: float = 0.18,
+) -> Path:
     stem = Path(video_path).stem
-    return Path(cache_dir) / f"{stem}_{model_size}_{language or 'auto'}.json"
+    wt_flag = "wt1" if word_timestamps else "wt0"
+    merge_flag = "ms1" if merge_short_segments else "ms0"
+    min_ms = int(round(min_segment_duration * 1000))
+    gap_ms = int(round(max_merge_gap * 1000))
+    return Path(cache_dir) / (
+        f"{stem}_{model_size}_{language or 'auto'}_"
+        f"{wt_flag}_{merge_flag}_{min_ms}_{gap_ms}.json"
+    )
 
 
 def _norm_term(text: str) -> str:

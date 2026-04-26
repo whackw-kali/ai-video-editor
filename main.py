@@ -160,6 +160,10 @@ def main():
             model_size=whisper_cfg.get("model_size", "base"),
             language=whisper_cfg.get("language", "zh"),
             cache_dir=cache_dir,
+            word_timestamps=bool(whisper_cfg.get("word_timestamps", True)),
+            merge_short_segments=bool(whisper_cfg.get("merge_short_segments", True)),
+            min_segment_duration=float(whisper_cfg.get("min_segment_duration", 0.6)),
+            max_merge_gap=float(whisper_cfg.get("max_merge_gap", 0.18)),
         )
     print(f"[Main] 字幕段数: {len(subtitle_segments)}")
 

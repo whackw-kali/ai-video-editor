@@ -109,6 +109,19 @@ def _get_path(f) -> str:
     return f if isinstance(f, str) else f.name
 
 
+def _whisper_transcribe_kwargs(config: dict, whisper_model: str, whisper_lang: str, cache_dir: str) -> dict:
+    whisper_cfg = (config or {}).get("whisper", {})
+    return {
+        "model_size": whisper_model or whisper_cfg.get("model_size", "base"),
+        "language": whisper_lang if whisper_lang != "auto" else None,
+        "cache_dir": cache_dir,
+        "word_timestamps": bool(whisper_cfg.get("word_timestamps", True)),
+        "merge_short_segments": bool(whisper_cfg.get("merge_short_segments", True)),
+        "min_segment_duration": float(whisper_cfg.get("min_segment_duration", 0.6)),
+        "max_merge_gap": float(whisper_cfg.get("max_merge_gap", 0.18)),
+    }
+
+
 def ai_generate_cards(
     srt_file,
     video_file,
@@ -138,14 +151,10 @@ def ai_generate_cards(
     elif video_path is not None:
         try:
             from src.subtitle.whisper_transcriber import transcribe_video
+            config = load_config()
             cache_dir = str(OUTPUT_DIR / ".subtitle_cache")
             progress(0.2, desc="Whisper 转录中...")
-            subtitle_segments = transcribe_video(
-                video_path,
-                model_size=whisper_model,
-                language=whisper_lang if whisper_lang != "auto" else None,
-                cache_dir=cache_dir,
-            )
+            subtitle_segments = transcribe_video(video_path, **_whisper_transcribe_kwargs(config, whisper_model, whisper_lang, cache_dir))
         except Exception as e:
             return DEFAULT_CARDS_JSON, f"❌ Whisper 转录失败: {e}"
     else:
@@ -467,12 +476,7 @@ def auto_process_video(
     try:
         from src.subtitle.whisper_transcriber import transcribe_video
         cache_dir = str(OUTPUT_DIR / ".subtitle_cache")
-        subtitle_segments = transcribe_video(
-            video_path,
-            model_size=whisper_model,
-            language=whisper_lang if whisper_lang != "auto" else None,
-            cache_dir=cache_dir,
-        )
+        subtitle_segments = transcribe_video(video_path, **_whisper_transcribe_kwargs(config, whisper_model, whisper_lang, cache_dir))
     except Exception as e:
         return None, f"❌ Whisper 转录失败: {e}"
 
@@ -864,12 +868,7 @@ def process_video(
             from src.subtitle.whisper_transcriber import transcribe_video
             cache_dir = str(OUTPUT_DIR / ".subtitle_cache")
             progress(0.10, desc=f"Whisper 转录中（{whisper_model} 模型）...")
-            subtitle_segments = transcribe_video(
-                video_path,
-                model_size=whisper_model,
-                language=whisper_lang if whisper_lang != "auto" else None,
-                cache_dir=cache_dir,
-            )
+            subtitle_segments = transcribe_video(video_path, **_whisper_transcribe_kwargs(config, whisper_model, whisper_lang, cache_dir))
             progress(0.25, desc=f"转录完成，{len(subtitle_segments)} 段")
         except Exception as e:
             return None, f"⚠️ Whisper 转录失败（{e}），将跳过字幕继续处理"
