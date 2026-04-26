@@ -1,6 +1,7 @@
 name: quote_editorial
 style: quote
 font_preset: emotional
+animation_preset: quote_drift
 surface:
   alpha: 0.88
   radius: 20

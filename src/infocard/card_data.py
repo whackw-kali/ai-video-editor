@@ -44,6 +44,7 @@ class InfoCard:
     style: str = "list"                  # list/quote/stats/highlight/steps
     template: str = ""                   # 模板名（优先于 style 的细节视觉配置）
     animation: str = "fade"              # fade/slide/pop
+    animation_preset: str = ""           # 动效 preset 名（优先于 animation 的细节参数）
     layer: str = "structure"             # structure / trigger
     trigger_keyword: str = ""            # 触发该卡的关键词（trigger 层专用）
     trigger_aliases: list[str] = field(default_factory=list)
@@ -61,3 +62,4 @@ class TitleCard:
     side: str = "left"
     theme: str = "default"
     animation: str = "fade"              # fade/slide/pop
+    animation_preset: str = ""           # 动效 preset 名

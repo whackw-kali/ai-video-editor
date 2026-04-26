@@ -361,7 +361,7 @@ class VideoProcessor:
         card_renderer     = InfoCardRenderer(self.config, render_w, render_h)
         face_tracker      = FaceTracker(self.config)
         gesture_tracker   = GestureTracker(self.config)
-        anim_engine       = AnimationEngine()
+        anim_engine       = AnimationEngine(self.config)
         beauty_processor  = BeautyProcessor(self.config)
         gesture_side_history: list[tuple[float, str]] = []
 

@@ -1,0 +1,9 @@
+name: pop_bounce
+animation: pop
+fade_in: 0.28
+fade_out: 0.24
+easing_in: ease_out_back
+easing_out: ease_in
+offset:
+  x: 0
+  y: 68

@@ -1,0 +1,9 @@
+name: quote_drift
+animation: slide
+fade_in: 0.42
+fade_out: 0.26
+easing_in: ease_out
+easing_out: ease_in
+offset:
+  x: 140
+  y: 10

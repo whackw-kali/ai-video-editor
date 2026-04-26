@@ -1,6 +1,7 @@
 name: business_dark
 style: list
 font_preset: business
+animation_preset: directional_slide
 surface:
   alpha: 0.93
   radius: 14

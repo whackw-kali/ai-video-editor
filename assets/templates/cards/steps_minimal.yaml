@@ -1,6 +1,7 @@
 name: steps_minimal
 style: steps
 font_preset: education
+animation_preset: directional_slide
 surface:
   alpha: 0.86
   radius: 16

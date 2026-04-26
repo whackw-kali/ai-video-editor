@@ -14,7 +14,7 @@
 - 触发卡时机与侧边：已经过多轮修正
 - 平台适配：已从“后裁切”改为“目标画布直接渲染”
 - 产品化方向：已落文档
-- 视觉模板系统：模板与字体底座开发中
+- 视觉模板系统：模板 / 字体 / 动效底座已完成
 
 ## 2. 已完成
 
@@ -78,14 +78,14 @@
 
 ### 3.1 视觉层短板
 
-进行中：
+已完成基础层：
 
 - 卡片模板系统底座
 - 字体 preset 系统底座
+- 动效 preset 系统底座
 
 仍未完成：
 
-- 字体 preset 系统
 - 丰富动效预设
 - 风格联动层
 - 自动模板匹配
@@ -106,15 +106,15 @@
 
 下一轮开发建议只做一件大事：
 
-> 开始做模板系统底座
+> 开始做风格联动层
 
 原因：
 
 - 当前自动链路已经可用
-- 用户最明显的痛点变成“样式太少、风格不够明显”
-- 模板系统是后续字体系统、动效系统、风格联动层的基础
+- 模板、字体、动效三个基础层已经具备
+- 下一步最值钱的是把这三层绑成“用户一键切风格”的联动能力
 
-当前已完成的模板 / 字体底座范围：
+当前已完成的模板 / 字体 / 动效底座范围：
 
 - `InfoCard.template` 字段已接入数据结构与配置加载
 - 已新增模板注册表 `src/infocard/template_registry.py`
@@ -122,7 +122,9 @@
 - 渲染器已开始按模板覆盖 surface / spacing / badge / style 细节
 - 已新增字体 preset 注册表 `assets/fonts/presets/*.yaml`
 - 卡片模板现在可绑定 `font_preset`，影响标题/正文/数字的字体系
-- 下一步重点是补更多模板，并把字体与动效也纳入模板体系
+- 已新增动效 preset 注册表 `assets/animations/presets/*.yaml`
+- 卡片模板现在可绑定 `animation_preset`，结构卡 / 触发卡 / 标题卡可自动带不同出场语言
+- 下一步重点是做风格联动层，把模板 / 字体 / 动效作为一套风格输出
 
 ## 5. 推荐接手顺序
 
@@ -146,13 +148,13 @@ P0：
 
 P1：
 
-- 模板系统底座
+- 风格配置结构
 - 风格配置结构
 
 P2：
 
-- 字体系统
-- 动效系统
+- 丰富模板资产
+- 丰富动效资产
 
 P3：
 
@@ -166,6 +168,8 @@ P3：
 - `b02fef5` `feat: improve trigger timing and gesture-driven card placement`
 - `74e48a0` `fix: avoid spoiler trigger cards and honor platform layouts`
 - `9d6004b` `docs: add product strategy and automation roadmap`
+- `de2aaa3` `feat: add card template foundation`
+- `b341be9` `feat: add font preset foundation`
 
 ## 8. 重启会话时可直接复用的提示
 
@@ -173,5 +177,6 @@ P3：
 
 > 先阅读 `docs/STATUS.md` 和 `docs/AI_EXECUTION_BACKLOG.md`。  
 > 当前自动触发、手势侧边、防剧透、平台画布都已基本可用。  
-> 下一步优先做模板系统底座，不要先大改底层触发逻辑。  
+> 模板 / 字体 / 动效底座已经接上。  
+> 下一步优先做风格联动层，不要先大改底层触发逻辑。  
 > 修改时注意不要破坏 `tests/test_side_logic.py`、`tests/test_trigger_alignment.py`、`tests/test_output_platform.py` 的行为。

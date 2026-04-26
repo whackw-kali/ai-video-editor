@@ -65,11 +65,13 @@ def load_cards_from_file(
                 side=side or "left",
                 theme=theme,
                 animation=item.get("animation", "fade"),
+                animation_preset=item.get("animation_preset", ""),
             )
         else:
             style           = item.get("style", "list")
             template        = item.get("template", "")
             animation       = item.get("animation", "fade")
+            animation_preset = item.get("animation_preset", "")
             layer           = item.get("layer", "structure")
             trigger_keyword = item.get("trigger_keyword", "")
             trigger_aliases = item.get("trigger_aliases", [])
@@ -86,6 +88,7 @@ def load_cards_from_file(
                 style=style,
                 template=template,
                 animation=animation,
+                animation_preset=animation_preset,
                 layer=layer,
                 trigger_keyword=trigger_keyword,
                 trigger_aliases=trigger_aliases,
@@ -95,6 +98,7 @@ def load_cards_from_file(
         card._fade_in   = fade_in
         card._fade_out  = fade_out
         card._animation = item.get("animation", "fade")
+        card._animation_preset = item.get("animation_preset", "")
         cards.append(card)
 
     print(f"[CardLoader] 从 {path.name} 加载了 {len(cards)} 张信息卡")

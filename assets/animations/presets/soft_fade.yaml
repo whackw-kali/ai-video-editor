@@ -1,0 +1,9 @@
+name: soft_fade
+animation: fade
+fade_in: 0.38
+fade_out: 0.24
+easing_in: ease_out
+easing_out: ease_in
+offset:
+  x: 0
+  y: 0

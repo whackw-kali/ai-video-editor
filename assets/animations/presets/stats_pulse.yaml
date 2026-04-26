@@ -1,0 +1,9 @@
+name: stats_pulse
+animation: pop
+fade_in: 0.24
+fade_out: 0.22
+easing_in: ease_out_back
+easing_out: ease_in
+offset:
+  x: 0
+  y: 46
