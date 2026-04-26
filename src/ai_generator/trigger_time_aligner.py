@@ -198,6 +198,7 @@ def _normalize_existing_context_item(text: str) -> str:
     if not item:
         return ""
     item = re.sub(r"^本次视频(?:展示|强调|提到)?其(?:名言|理念|言论|个性|性格|观点|思维)[：:]\s*", "", item).strip()
+    item = re.sub(r"^本次视频(?:展示|强调|提到)?它的?(?:定位|作用|特点|含义|价值|理念|观点|思维)[：:]\s*", "", item).strip()
     item = re.sub(r"^本次视频(?:展示|强调|提到)[：:]\s*", "", item).strip()
     item = re.sub(r"^(他说过|她说过|他强调|她强调|他说|她说)[：:]\s*", "", item).strip()
     item = re.sub(r"[，。、“”‘’：:；;,.!?？！\-—~]+$", "", item).strip()
@@ -275,8 +276,8 @@ def _extract_context_snippet(card, subtitle_segments: list[dict], anchor_time: f
 
 def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]) -> list:
     """
-    给人物类 trigger 卡补一条“当前这次提到的具体内容”。
-    保留人物身份介绍，同时把这次视频里正在讲的点补进 items。
+    给 trigger 卡补一条“当前这次提到的具体内容”。
+    对人物卡，会额外整理成“副标题=身份，答案=底部高亮结论行”。
     """
     if not cards or not subtitle_segments:
         return cards
@@ -284,12 +285,11 @@ def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]
     for card in cards:
         if getattr(card, "layer", "structure") != "trigger":
             continue
-        if getattr(card, "template", "") != "person_card":
-            continue
         anchor_time = float(getattr(card, "start_time", float("inf")))
         if not math.isfinite(anchor_time):
             continue
 
+        is_person_card = getattr(card, "template", "") == "person_card"
         raw_items = [str(item).strip() for item in (getattr(card, "items", []) or []) if str(item).strip()]
         snippet = _extract_context_snippet(card, subtitle_segments, anchor_time)
         if snippet and (_looks_like_identity(snippet) or _is_generic_context(snippet)):
@@ -313,7 +313,7 @@ def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]
             elif not _is_question_like(normalized) and not _is_generic_context(normalized):
                 other_items.append(normalized)
 
-        if not subtitle and identity_items:
+        if is_person_card and not subtitle and identity_items:
             subtitle = identity_items[0]
             identity_items = identity_items[1:]
             card.subtitle = subtitle
@@ -325,16 +325,18 @@ def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]
 
         dedup = []
         seen = set()
-        for item in identity_items + other_items:
+        body_items = (identity_items + other_items) if is_person_card else other_items + identity_items
+        for item in body_items:
             norm = _normalize_compare_key(item)
             if not item or not norm or norm in seen:
                 continue
             if subtitle and norm == _normalize_compare_key(subtitle):
                 continue
+            if answer and norm == _normalize_compare_key(answer):
+                continue
             seen.add(norm)
             dedup.append(item)
-        if dedup:
-            card.items = dedup[:3]
+        card.items = dedup[:3]
 
     return cards
 

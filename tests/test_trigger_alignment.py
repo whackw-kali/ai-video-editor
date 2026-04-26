@@ -139,6 +139,15 @@ def run_test():
             start_time=48.0,
             end_time=54.0,
         ),
+        InfoCard(
+            title="字节跳动",
+            trigger_keyword="字节跳动",
+            style="highlight",
+            items=["本次视频提到它的定位：内容平台", "中国互联网公司"],
+            layer="trigger",
+            start_time=10.0,
+            end_time=16.0,
+        ),
     ]
 
     align_trigger_cards(cards, subtitle_segments)
@@ -157,6 +166,8 @@ def run_test():
     assert getattr(cards[4], "_answer_text", "") == "延迟满足"
     assert cards[5].subtitle == "苹果公司联合创始人"
     assert getattr(cards[5], "_answer_text", "") == "创新与极致追求"
+    assert getattr(cards[6], "_answer_text", "") == "内容平台"
+    assert cards[6].items[0] == "中国互联网公司"
 
     print("✅ 触发卡时间对齐测试通过")
 
