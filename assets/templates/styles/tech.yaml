@@ -17,10 +17,10 @@ config_overrides:
     animation_preset: soft_fade
 template_map:
   structure:
-    list: business_dark
+    list: tech_clean
     highlight: tech_glass
     steps: knowledge_board
-    default: tech_glass
+    default: tech_clean
   trigger:
     highlight: tech_glass
     stats: stats_bold

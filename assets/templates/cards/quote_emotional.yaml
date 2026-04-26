@@ -1,0 +1,27 @@
+name: quote_emotional
+# 情绪引用变体：更柔和圆角 + 渐变氛围感，适合情绪/播客金句触发卡
+style: quote
+font_preset: emotional
+animation_preset: quote_build
+surface:
+  alpha: 0.86
+  radius: 26
+  border_width: 0
+spacing:
+  padding_x: 30
+  padding_y: 24
+quote:
+  accent_bar_width: 4
+  separator_alpha: 90
+badge:
+  shape: pill
+  prefix: "✦ "
+trigger_badge:
+  alpha: 200
+  prefix: "✦ "
+title:
+  font_scale: 1.08    # 金句字号稍大
+subtitle:
+  show: true
+  font_scale: 0.80
+  alpha: 0.65

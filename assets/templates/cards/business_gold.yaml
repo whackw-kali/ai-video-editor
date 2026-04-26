@@ -1,0 +1,25 @@
+name: business_gold
+# 商业金色变体：高对比深色底 + 金色强调，适合商业触发卡 / 数据亮点
+style: list
+font_preset: business
+animation_preset: pop_bounce
+surface:
+  alpha: 0.95
+  radius: 14
+  border_width: 2
+spacing:
+  padding_x: 24
+  padding_y: 18
+  label_gap: 6
+  title_gap: 8
+  item_gap: 5
+accent_override:
+  color: [200, 165, 60]   # 金色强调（覆盖 theme accent）
+badge:
+  shape: rect
+  prefix: "◆ "
+trigger_badge:
+  alpha: 235
+  prefix: "◆ "
+title:
+  font_scale: 1.05

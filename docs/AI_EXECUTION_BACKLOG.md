@@ -50,6 +50,8 @@
 - [x] WebUI 全自动模式首页收敛：核心参数前置，技术参数折叠进高级设置
 - [x] 新增卡片模板资产：person_card（人物卡）+ compare_card（对比卡），匹配策略已接入
 - [x] 新增动效 preset：mask_reveal（遮罩擦入）+ quote_build（引用正文延迟淡入）
+- [x] 补全缺失模板资产：business_gold / knowledge_light / quote_emotional / tech_clean，并更新风格联动
+- [x] 新增动效 preset：scan_highlight（逐词扫光，AnimationEngine + 渲染器均已接入）
 
 已完成前置基础：
 

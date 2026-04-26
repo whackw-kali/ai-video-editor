@@ -17,8 +17,8 @@ config_overrides:
     animation_preset: soft_fade
 template_map:
   structure:
-    list: knowledge_board
-    highlight: tech_glass
+    list: knowledge_light
+    highlight: knowledge_board
     steps: knowledge_board
     default: knowledge_board
   trigger:
@@ -26,4 +26,4 @@ template_map:
     stats: stats_bold
     quote: quote_editorial
     steps: steps_minimal
-    default: tech_glass
+    default: knowledge_light

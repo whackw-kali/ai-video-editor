@@ -243,6 +243,61 @@ class AnimationEngine:
 
         return rolled + suffix
 
+    # ── scan_highlight：逐词扫光 alpha ──────────────────────────────────────
+
+    def get_scan_char_alpha(
+        self,
+        card,
+        char_position: float,   # 该字符在文本中的归一化位置 [0.0, 1.0]
+        current_time: float,
+    ) -> float:
+        """
+        scan_highlight 动效下，返回某个字符位置的 alpha 系数 [0.0, 1.0]。
+
+        char_position: 该字符中心在整行文字中的相对位置，0=行首，1=行尾。
+        非 scan_highlight preset 时返回整卡 alpha（兼容旧逻辑）。
+
+        扫光策略：
+        - 扫光中心位置 = elapsed / scan_duration（0 → 1 线性扫过）
+        - 字符与扫光中心的距离决定亮度，距离 < scan_width/2 时全亮
+        - 扫完一遍后（elapsed >= scan_duration），若 scan_repeat=false 则全亮
+        """
+        preset = self._resolve_preset(card)
+        if str(preset.get("name", "")) != "scan_highlight":
+            return self.get_alpha(card, current_time)
+
+        card_alpha = self.get_alpha(card, current_time)
+        if card_alpha <= 0.0:
+            return 0.0
+
+        scan_duration  = float(preset.get("scan_duration",  0.90))
+        scan_width     = float(preset.get("scan_width",     0.35))
+        scan_peak      = float(preset.get("scan_peak_alpha", 1.0))
+        scan_base      = float(preset.get("scan_base_alpha", 0.55))
+        scan_repeat    = bool(preset.get("scan_repeat",     False))
+
+        elapsed = max(0.0, current_time - card.start_time)
+
+        # 扫光完成后：全亮或循环
+        if elapsed >= scan_duration:
+            if scan_repeat:
+                elapsed = elapsed % scan_duration
+            else:
+                return card_alpha * scan_peak
+
+        scan_center = elapsed / scan_duration if scan_duration > 0 else 1.0
+        dist = abs(char_position - scan_center)
+        half_w = scan_width / 2.0
+
+        if dist <= half_w:
+            # 在扫光窗口内：线性插值到峰值
+            local = 1.0 - (dist / half_w)
+            char_alpha = scan_base + (scan_peak - scan_base) * local
+        else:
+            char_alpha = scan_base
+
+        return char_alpha * card_alpha
+
     # ── mask_reveal：卡片擦入进度 [0.0, 1.0] ───────────────────────────────
 
     def get_mask_reveal_progress(self, card, current_time: float) -> float:

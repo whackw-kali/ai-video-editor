@@ -1,0 +1,25 @@
+name: tech_clean
+# 科技简洁变体：极简边框 + 低透明度，适合科技类结构卡（对比 tech_glass 的更简版本）
+style: list
+font_preset: tech
+animation_preset: directional_slide
+surface:
+  alpha: 0.88
+  radius: 12
+  border_width: 1
+spacing:
+  padding_x: 22
+  padding_y: 16
+  label_gap: 5
+  title_gap: 8
+  item_gap: 6
+list:
+  title_number_gap: 10
+badge:
+  shape: rect
+  prefix: "▸ "
+trigger_badge:
+  alpha: 215
+  prefix: "▸ "
+title:
+  font_scale: 0.98

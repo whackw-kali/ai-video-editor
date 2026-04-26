@@ -24,6 +24,6 @@ template_map:
   trigger:
     highlight: tech_glass
     stats: stats_bold
-    quote: quote_editorial
+    quote: quote_emotional
     steps: steps_minimal
-    default: quote_editorial
+    default: quote_emotional

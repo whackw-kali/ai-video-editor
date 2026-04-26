@@ -22,8 +22,8 @@ template_map:
     steps: knowledge_board
     default: business_dark
   trigger:
-    highlight: business_dark
+    highlight: business_gold
     stats: stats_bold
     quote: quote_editorial
     steps: steps_minimal
-    default: business_dark
+    default: business_gold

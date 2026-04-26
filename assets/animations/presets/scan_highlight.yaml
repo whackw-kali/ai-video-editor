@@ -1,0 +1,16 @@
+name: scan_highlight
+# 扫光高亮：一道亮光从左向右扫过标题，逐词点亮
+animation: fade
+fade_in: 0.25
+fade_out: 0.22
+easing_in: ease_out
+easing_out: ease_in
+offset:
+  x: 0
+  y: 0
+# scan_highlight 专属参数
+scan_duration: 0.90     # 扫光从左到右扫完一遍的时长（秒）
+scan_width: 0.35        # 扫光宽度（占总文字宽度的比例，0~1）
+scan_peak_alpha: 1.0    # 扫光正下方字符 alpha
+scan_base_alpha: 0.55   # 扫光未到达区域的字符 alpha
+scan_repeat: false      # 是否循环扫（false = 只扫一遍后保持全亮）

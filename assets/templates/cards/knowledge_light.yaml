@@ -1,0 +1,23 @@
+name: knowledge_light
+# 知识浅色变体：半透明白底 + 清晰排版，适合教学/科普类结构卡
+style: list
+font_preset: education
+animation_preset: soft_fade
+surface:
+  alpha: 0.82
+  radius: 16
+  border_width: 1
+  bg_lightness: 0.92    # 提示渲染器使用较亮背景（实现层可选读取）
+spacing:
+  padding_x: 26
+  padding_y: 20
+  label_gap: 6
+  title_gap: 10
+  item_gap: 7
+list:
+  bullet_style: circle  # 圆点项目符号
+trigger_badge:
+  alpha: 200
+  prefix: "● "
+title:
+  font_scale: 1.0

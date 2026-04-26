@@ -515,10 +515,10 @@ class InfoCardRenderer:
         x  = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
 
-        # 检查是否使用 stagger_list 动效
-        use_stagger = (
-            str(self._anim_engine._resolve_preset_name(card)) == "stagger_list"
-        )
+        # 检查动效 preset
+        _preset_name = str(self._anim_engine._resolve_preset_name(card))
+        use_stagger = _preset_name == "stagger_list"
+        use_scan    = _preset_name == "scan_highlight"
 
         layer = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
         draw  = ImageDraw.Draw(layer)
@@ -550,8 +550,13 @@ class InfoCardRenderer:
 
         _, th = get_text_size(card.title or "", f["title"])
         title_y = ty + max(0, (nh - th) // 2)
-        self._draw_hl(draw, card.title or "", tx + nw, title_y,
-                      f["title"], s["title"], card.highlight_words, s["num"])
+        if use_scan:
+            self._draw_scan_title(draw, card, card.title or "", tx + nw, title_y,
+                                  f["title"], s["title"], s["num"],
+                                  card.highlight_words or [], current_time)
+        else:
+            self._draw_hl(draw, card.title or "", tx + nw, title_y,
+                          f["title"], s["title"], card.highlight_words, s["num"])
         ty += max(nh, th) + m["title_gap"] // 2
 
         if card.items:
@@ -859,6 +864,48 @@ class InfoCardRenderer:
         if current:
             lines.append(current)
         return lines or [""]
+
+    def _draw_scan_title(self, draw, card, text, x, y, font,
+                         base_color, hl_color, keywords, current_time: float):
+        """
+        scan_highlight 动效下逐词绘制标题，每个词根据扫光位置有不同亮度。
+        总宽度归一化为 [0,1]，词的中心位置作为 char_position。
+        """
+        if not text:
+            return
+        words = text.split(" ")
+        # 先预测量总宽（含空格）
+        total_w, _ = get_text_size(text, font)
+        if total_w <= 0:
+            _draw(draw, (x, y), text, font, (*base_color, 255))
+            return
+
+        cx = x
+        for wi, word in enumerate(words):
+            if not word:
+                sw, _ = get_text_size(" ", font)
+                cx += sw
+                continue
+            ww, _ = get_text_size(word, font)
+            # 该词中心的归一化位置
+            word_center_x = (cx - x) + ww / 2.0
+            char_pos = min(1.0, max(0.0, word_center_x / total_w))
+            char_a = self._anim_engine.get_scan_char_alpha(card, char_pos, current_time)
+            a = int(255 * char_a)
+            # 如果是高亮关键词用 hl_color
+            hl_set = set()
+            for kw in (keywords or []):
+                for m in re.finditer(re.escape(kw), word):
+                    hl_set.update(range(m.start(), m.end()))
+            if hl_set:
+                _draw(draw, (cx, y), word, font, (*hl_color, a))
+            else:
+                _draw(draw, (cx, y), word, font, (*base_color, a))
+            cx += ww
+            # 空格
+            if wi < len(words) - 1:
+                sw, _ = get_text_size(" ", font)
+                cx += sw
 
     def _draw_hl(self, draw, text, x, y, font, base_color,
                  keywords, hl_color, alpha_override: float = 1.0):
