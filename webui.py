@@ -8,6 +8,7 @@ import sys
 import json
 import shutil
 import tempfile
+import yaml
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -173,8 +174,7 @@ def ai_generate_cards(
 
         align_trigger_cards(cards, subtitle_segments)
 
-        import yaml as _yaml
-        data = _yaml.safe_load(yaml_text)
+        data = yaml.safe_load(yaml_text)
         raw_cards = data.get("cards", [])
         for idx, card in enumerate(cards):
             if idx >= len(raw_cards):
@@ -350,8 +350,7 @@ def auto_process_video(
     # ── 字幕高亮颜色随主题同步 ────────────────────────────────────────────
     if cards:
         try:
-            import yaml as _yaml
-            data  = _yaml.safe_load(yaml_text)
+            data  = yaml.safe_load(yaml_text)
             theme = _dominant_theme(data)
             hl_color = THEME_SUBTITLE_COLOR.get(theme, THEME_SUBTITLE_COLOR["default"])
             config.setdefault("subtitle", {})["highlight_color"] = hl_color
@@ -458,6 +457,141 @@ def auto_process_video(
         f"{trigger_report}"
         f"{music_report}\n"
         f"💾 卡片配置已保存: {yaml_save_path}"
+    )
+    return (
+        output_path, msg, auto_cards_json, auto_cards_preview,
+        json.dumps(subtitle_segments, ensure_ascii=False),  # cache: subtitles
+        yaml_text,                                           # cache: yaml
+    )
+
+
+# ── 快速重渲染（跳过 Whisper + AI，只重跑渲染层）──────────────────────────
+def auto_rerender_video(
+    video_file,
+    style_preset: str,
+    brand_color_hex: str,
+    output_platform: str,
+    enable_music: bool,
+    music_api_key: str,
+    music_volume: float,
+    state_subtitles_json: str,
+    state_yaml_text: str,
+    progress=gr.Progress(),
+):
+    """重渲染：复用缓存的字幕+卡片，只重跑风格应用与视频渲染，跳过 Whisper/AI。"""
+    if not state_subtitles_json or not state_yaml_text:
+        return (
+            None,
+            "⚠️ 没有缓存数据，请先点击「一键全自动处理」完整运行一遍。",
+            gr.update(), gr.update(),
+        )
+    if video_file is None:
+        return None, "❌ 请先上传视频文件", gr.update(), gr.update()
+
+    video_path = _get_path(video_file)
+    config = load_config()
+    config["style_preset"] = style_preset
+
+    # ── 从缓存恢复字幕 ───────────────────────────────────────────────────
+    progress(0.03, desc="📂 恢复缓存字幕...")
+    try:
+        subtitle_segments = json.loads(state_subtitles_json)
+    except Exception as e:
+        return None, f"❌ 字幕缓存解析失败（{e}），请重新全量处理。", gr.update(), gr.update()
+
+    # ── 从缓存恢复卡片 ───────────────────────────────────────────────────
+    progress(0.07, desc="🃏 恢复缓存信息卡...")
+    try:
+        from src.infocard.card_config_loader import load_cards_from_json_str
+        cached_data = yaml.safe_load(state_yaml_text)
+        keywords = cached_data.get("highlight_keywords", [])
+        cards, _ = load_cards_from_json_str(json.dumps(cached_data, ensure_ascii=False))
+        align_trigger_cards(cards, subtitle_segments)
+    except Exception as e:
+        import traceback
+        return None, f"❌ 卡片缓存解析失败:\n{traceback.format_exc()}", gr.update(), gr.update()
+
+    # ── 字幕高亮色随主题同步 ─────────────────────────────────────────────
+    try:
+        theme = _dominant_theme(cached_data)
+        hl_color = THEME_SUBTITLE_COLOR.get(theme, THEME_SUBTITLE_COLOR["default"])
+        config.setdefault("subtitle", {})["highlight_color"] = hl_color
+    except Exception:
+        theme = "default"
+
+    # ── 应用新风格 ───────────────────────────────────────────────────────
+    progress(0.12, desc=f"🎨 应用风格 [{style_preset}]...")
+    config, cards, preset = apply_style_preset(config, cards, style_preset)
+    if style_preset == "auto":
+        cards = auto_match_templates(cards)
+    applied_style = preset.get("name") if preset else "auto"
+
+    progress(0.18, desc=f"🎬 开始渲染（{len(cards)} 张卡片 / {applied_style} 风格）...")
+
+    # ── 渲染视频 ─────────────────────────────────────────────────────────
+    output_path = str(OUTPUT_DIR / f"regen_{Path(video_path).stem}.mp4")
+
+    def on_progress(pct, msg):
+        progress(0.18 + pct * 0.68, desc=msg)
+
+    try:
+        processor = VideoProcessor(config)
+        processor.process(
+            input_path=video_path,
+            output_path=output_path,
+            subtitle_segments=subtitle_segments,
+            cards=cards,
+            highlight_keywords=keywords or None,
+            progress_callback=on_progress,
+            brand_color=_parse_brand_color(brand_color_hex),
+            output_platform=output_platform,
+        )
+    except Exception:
+        import traceback
+        return None, f"❌ 渲染失败:\n{traceback.format_exc()}", gr.update(), gr.update()
+
+    # ── 可选配乐 ─────────────────────────────────────────────────────────
+    music_report = ""
+    if enable_music and music_api_key.strip():
+        try:
+            from src.ai_generator.music_generator import MusicGenerator
+            progress(0.90, desc="🎵 生成背景音乐中...")
+            video_duration = subtitle_segments[-1]["end"] if subtitle_segments else 60
+            music_gen  = MusicGenerator(api_key=music_api_key.strip())
+            music_path = str(OUTPUT_DIR / "bgm_regen_temp.mp3")
+            music_gen.generate_for_video(
+                subtitle_segments=subtitle_segments,
+                video_duration=video_duration,
+                output_music_path=music_path,
+                is_instrumental=True,
+            )
+            progress(0.95, desc="🎵 混音中...")
+            mixed_path = output_path.replace(".mp4", "_with_bgm.mp4")
+            music_gen.mix_into_video(
+                video_path=output_path,
+                music_path=music_path,
+                output_path=mixed_path,
+                video_duration=video_duration,
+                music_volume=music_volume,
+            )
+            import os
+            os.replace(mixed_path, output_path)
+            music_report = f"\n🎵 背景音乐: 已混入（音量 {int(music_volume*100)}%）"
+        except Exception as e:
+            music_report = f"\n⚠️ 配乐失败（已跳过）: {str(e)[:100]}"
+
+    progress(1.0, desc="✅ 重渲染完成！")
+
+    size_mb = Path(output_path).stat().st_size / 1024 / 1024
+    auto_cards_json = json.dumps(cached_data, ensure_ascii=False, indent=2)
+    auto_cards_preview = preview_cards_json(auto_cards_json)
+    msg = (
+        f"✅ 重渲染完成！（已跳过 Whisper + AI，节省约 60~120 秒）\n"
+        f"📦 输出: {Path(output_path).name}  ({size_mb:.1f} MB)\n"
+        f"🎙️ 字幕段数: {len(subtitle_segments)}\n"
+        f"📋 信息卡: {len(cards)} 张（主题: {theme} / 风格: {applied_style}）\n"
+        f"🎨 风格: {applied_style} / 平台: {output_platform}"
+        f"{music_report}"
     )
     return output_path, msg, auto_cards_json, auto_cards_preview
 
@@ -1071,6 +1205,10 @@ with gr.Blocks(
                     "⬇ 导入到手动编辑区", variant="secondary", size="sm"
                 )
 
+      # 缓存状态：首次全量处理后存入，重生成时直接复用（跳过 Whisper + AI）
+      state_subtitles = gr.State(value="")
+      state_yaml      = gr.State(value="")
+
       auto_inputs = [
           auto_video_input, auto_ai_provider, auto_ai_key,
           auto_whisper_model, auto_whisper_lang, auto_style_preset,
@@ -1078,7 +1216,23 @@ with gr.Blocks(
           auto_enable_music, auto_music_key, auto_music_vol,
           auto_brand_color, auto_output_platform,
       ]
-      auto_outputs = [auto_video_output, auto_status, auto_cards_editor, auto_cards_preview]
+      # 全量处理：输出含缓存 State
+      auto_outputs = [
+          auto_video_output, auto_status,
+          auto_cards_editor, auto_cards_preview,
+          state_subtitles, state_yaml,
+      ]
+      # 重渲染输入：只需视觉相关参数 + 两个缓存 State
+      regen_inputs = [
+          auto_video_input,
+          auto_style_preset, auto_brand_color, auto_output_platform,
+          auto_enable_music, auto_music_key, auto_music_vol,
+          state_subtitles, state_yaml,
+      ]
+      regen_outputs = [
+          auto_video_output, auto_status,
+          auto_cards_editor, auto_cards_preview,
+      ]
 
       auto_btn.click(
         fn=auto_process_video,
@@ -1086,9 +1240,9 @@ with gr.Blocks(
         outputs=auto_outputs,
       )
       auto_regen_btn.click(
-        fn=auto_process_video,
-        inputs=auto_inputs,
-        outputs=auto_outputs,
+        fn=auto_rerender_video,
+        inputs=regen_inputs,
+        outputs=regen_outputs,
       )
 
      with gr.TabItem("⚙️ 手动 / 高级模式"):

@@ -1,0 +1,13 @@
+name: stagger_list
+# 列表项逐条延迟出现（适合结构卡要点列表）
+animation: slide
+fade_in: 0.32
+fade_out: 0.22
+easing_in: ease_out
+easing_out: ease_in
+offset:
+  x: 280
+  y: 0
+# stagger 专属参数
+stagger_delay: 0.13      # 相邻两项的出现间隔（秒）
+item_fade_in: 0.18       # 每个 item 自身的淡入时长（秒）

@@ -151,6 +151,10 @@ class InfoCardRenderer:
         self.font_presets = load_font_presets()
         self._font_bundle_cache: dict[str, dict] = {}
         self._title_font_bundle_cache: dict[str, dict] = {}
+        # 动画引擎（stagger_list / number_roll 等高级动效共用）
+        # 延迟导入以避免 animation → infocard → card_renderer → animation 的循环依赖
+        from src.utils.animation import AnimationEngine
+        self._anim_engine = AnimationEngine(config)
 
     def _style(self, theme: str) -> dict:
         s = dict(THEME_STYLES.get(theme, THEME_STYLES["default"]))
@@ -247,7 +251,8 @@ class InfoCardRenderer:
 
     def render_frame(self, frame, cards, face_side="right",
                      alphas=None, gesture_offset=0,
-                     x_offsets=None, y_offsets=None):
+                     x_offsets=None, y_offsets=None,
+                     current_time: float = 0.0):
         if not cards:
             return frame
         pil = Image.fromarray(frame[..., ::-1]).convert("RGBA")
@@ -263,14 +268,16 @@ class InfoCardRenderer:
                                          gesture_offset + yo, xo)
             else:
                 pil = self._render_single(pil, card, side, alpha,
-                                          gesture_offset + yo, xo)
+                                          gesture_offset + yo, xo,
+                                          current_time=current_time)
         return np.array(pil.convert("RGB"))[..., ::-1]
 
     # ── 多卡累积列表（主入口）─────────────────────────────────────────────
 
     def render_frame_multi(self, frame, info_cards, face_side="right",
                            alphas=None, gesture_offset=0, card_sides=None,
-                           x_offsets=None, y_offsets=None):
+                           x_offsets=None, y_offsets=None,
+                           current_time: float = 0.0):
         """
         累积列表渲染：同侧垂直堆叠，超出可用高度时自动溢出到对侧。
         每张卡独立使用 card_sides 里的侧位，不强制跟随第一张。
@@ -318,7 +325,8 @@ class InfoCardRenderer:
                 y_overflow += card_h + self.card_gap
 
             if alpha > 0.01:
-                pil = self._draw_card(pil, card, side, y, card_h, alpha, num, xo)
+                pil = self._draw_card(pil, card, side, y, card_h, alpha, num, xo,
+                                      current_time=current_time)
 
         return np.array(pil.convert("RGB"))[..., ::-1]
 
@@ -398,29 +406,34 @@ class InfoCardRenderer:
 
     # ── 内部：单张卡渲染（非列表模式）───────────────────────────────────
 
-    def _render_single(self, pil, card, side, alpha, gesture_offset, x_offset=0):
+    def _render_single(self, pil, card, side, alpha, gesture_offset, x_offset=0,
+                       current_time: float = 0.0):
         h = self._card_height(card)
         return self._draw_card(pil, card, side,
                                self.top_offset + gesture_offset, h, alpha,
-                               list_num="", x_offset=x_offset)
+                               list_num="", x_offset=x_offset,
+                               current_time=current_time)
 
     # ── 核心绘制：按 style 分支 ──────────────────────────────────────────
 
     def _draw_card(self, pil, card: InfoCard, side: str, y: int,
                    card_h: int, alpha: float,
-                   list_num: str = "", x_offset: int = 0) -> Image.Image:
+                   list_num: str = "", x_offset: int = 0,
+                   current_time: float = 0.0) -> Image.Image:
         style = self._metrics(card)["style_override"]
 
         if style == "quote":
             pil = self._draw_quote(pil, card, side, y, card_h, alpha, x_offset)
         elif style == "stats":
-            pil = self._draw_stats(pil, card, side, y, card_h, alpha, x_offset)
+            pil = self._draw_stats(pil, card, side, y, card_h, alpha, x_offset,
+                                   current_time=current_time)
         elif style == "highlight":
             pil = self._draw_highlight(pil, card, side, y, card_h, alpha, x_offset)
         elif style == "steps":
             pil = self._draw_steps(pil, card, side, y, card_h, alpha, x_offset)
         else:
-            pil = self._draw_list(pil, card, side, y, card_h, alpha, list_num, x_offset)
+            pil = self._draw_list(pil, card, side, y, card_h, alpha, list_num, x_offset,
+                                  current_time=current_time)
 
         # 触发卡：右上角关键词角标
         if getattr(card, "layer", "structure") == "trigger":
@@ -475,12 +488,17 @@ class InfoCardRenderer:
     # ── 样式 1：list（默认要点列表）──────────────────────────────────────
 
     def _draw_list(self, pil, card, side, y, card_h, alpha,
-                   list_num="", x_offset=0):
+                   list_num="", x_offset=0, current_time: float = 0.0):
         s  = self._style(card.theme)
         m  = self._metrics(card)
         f  = self._fonts(card)
         x  = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
+
+        # 检查是否使用 stagger_list 动效
+        use_stagger = (
+            str(self._anim_engine._resolve_preset_name(card)) == "stagger_list"
+        )
 
         layer = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
         draw  = ImageDraw.Draw(layer)
@@ -517,14 +535,26 @@ class InfoCardRenderer:
         ty += max(nh, th) + m["title_gap"] // 2
 
         if card.items:
-            for item in card.items:
+            for i, item in enumerate(card.items):
+                # stagger_list：每一项独立 alpha
+                if use_stagger:
+                    item_a = self._anim_engine.get_item_alpha(card, i, current_time)
+                else:
+                    item_a = alpha
+
+                if item_a <= 0.01:
+                    _, ih = get_text_size(item or "A", f["body"])
+                    ty += ih + m["item_gap"]
+                    continue
+
                 dot_x = tx + nw
                 _draw(draw, (dot_x, ty), "· ", f["body"],
-                      (*s["dot"], int(220 * alpha)))
+                      (*s["dot"], int(220 * item_a)))
                 dw, _ = get_text_size("· ", f["body"])
                 self._draw_hl(draw, item, dot_x + dw, ty,
                               f["body"], s["item"],
-                              card.highlight_words, s["num"])
+                              card.highlight_words, s["num"],
+                              alpha_override=item_a)
                 _, ih = get_text_size(item or "A", f["body"])
                 ty += ih + m["item_gap"]
         elif card.subtitle:
@@ -582,7 +612,8 @@ class InfoCardRenderer:
 
     # ── 样式 3：stats（数据卡）───────────────────────────────────────────
 
-    def _draw_stats(self, pil, card, side, y, card_h, alpha, x_offset=0):
+    def _draw_stats(self, pil, card, side, y, card_h, alpha, x_offset=0,
+                    current_time: float = 0.0):
         s  = self._style(card.theme)
         m  = self._metrics(card)
         f  = self._fonts(card)
@@ -616,8 +647,10 @@ class InfoCardRenderer:
             _, th = get_text_size(card.title, f["body"])
             ty += th + m["title_gap"]
 
-        # 主数据（超大字，居中）
-        stat_text = card.items[0] if card.items else ""
+        # 主数据（超大字，居中）—— number_roll 时按进度滚动显示
+        raw_stat = card.items[0] if card.items else ""
+        stat_text = self._anim_engine.get_rolled_stat(card, raw_stat, current_time) \
+                    if raw_stat else ""
         if stat_text:
             sw, sh = get_text_size(stat_text, f["stat"])
             stat_x = x + (self.card_w - sw) // 2
@@ -801,9 +834,10 @@ class InfoCardRenderer:
         return lines or [""]
 
     def _draw_hl(self, draw, text, x, y, font, base_color,
-                 keywords, hl_color):
+                 keywords, hl_color, alpha_override: float = 1.0):
+        a = int(255 * alpha_override)
         if not keywords:
-            _draw(draw, (x, y), text, font, (*base_color, 255))
+            _draw(draw, (x, y), text, font, (*base_color, a))
             return
         hl = set()
         for kw in (keywords or []):
@@ -817,7 +851,7 @@ class InfoCardRenderer:
                 j += 1
             chunk = text[i:j]
             col   = hl_color if is_h else base_color
-            _draw(draw, (cx, y), chunk, font, (*col, 255))
+            _draw(draw, (cx, y), chunk, font, (*col, a))
             cw, _ = get_text_size(chunk, font)
             cx += cw
             i   = j

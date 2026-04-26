@@ -511,7 +511,8 @@ class VideoProcessor:
                             tc.side = locked
                         render_frame = card_renderer.render_frame(
                             render_frame, [tc], face_side, alphas, gesture_offset,
-                            x_offsets=x_offsets, y_offsets=y_offsets
+                            x_offsets=x_offsets, y_offsets=y_offsets,
+                            current_time=current_time,
                         )
 
                     # InfoCard 按层分开渲染
@@ -528,7 +529,8 @@ class VideoProcessor:
                             render_frame = card_renderer.render_frame_multi(
                                 render_frame, structure_cards, face_side, alphas,
                                 gesture_offset, card_sides=card_sides,
-                                x_offsets=x_offsets, y_offsets=y_offsets
+                                x_offsets=x_offsets, y_offsets=y_offsets,
+                                current_time=current_time,
                             )
                             ordered_triggers = sorted(trigger_cards, key=lambda c: c.start_time)
                             trigger_layout_offsets = self._build_trigger_layout_offsets(
@@ -560,7 +562,8 @@ class VideoProcessor:
                             )
                             render_frame = card_renderer.render_frame(
                                 render_frame, [tc], face_side, alphas, gesture_offset,
-                                x_offsets=x_offsets, y_offsets=trigger_y_offsets
+                                x_offsets=x_offsets, y_offsets=trigger_y_offsets,
+                                current_time=current_time,
                             )
 
                 writer.write(render_frame)

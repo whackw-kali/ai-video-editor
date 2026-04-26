@@ -159,6 +159,90 @@ class AnimationEngine:
         max_offset = self._resolve_offset(card, "y", 50)
         return int(max_offset * (1.0 - progress))
 
+    # ── stagger_list：列表项逐条延迟 alpha ──────────────────────────────────
+
+    def get_item_alpha(self, card, item_index: int, current_time: float) -> float:
+        """
+        stagger_list 动效下，返回第 item_index 项的实际 alpha。
+        非 stagger_list 时直接返回整卡 alpha（行为与旧版一致）。
+        """
+        preset = self._resolve_preset(card)
+        if str(preset.get("name", "")) != "stagger_list":
+            return self.get_alpha(card, current_time)
+
+        card_alpha = self.get_alpha(card, current_time)
+        if card_alpha <= 0.0:
+            return 0.0
+
+        stagger_delay = float(preset.get("stagger_delay", 0.13))
+        item_fade_in  = float(preset.get("item_fade_in",  0.18))
+        item_start    = card.start_time + item_index * stagger_delay
+        item_elapsed  = max(0.0, current_time - item_start)
+
+        if item_elapsed <= 0.0:
+            return 0.0
+        item_progress = min(1.0, item_elapsed / item_fade_in) if item_fade_in > 0 else 1.0
+        item_alpha    = self._ease_out(item_progress)
+
+        # 受整卡 fade-out 约束
+        return item_alpha * card_alpha
+
+    # ── number_roll：数字滚动当前显示值 ─────────────────────────────────────
+
+    def get_rolled_stat(self, card, stat_text: str, current_time: float) -> str:
+        """
+        number_roll 动效下，返回当前帧应显示的数字字符串（0 → 目标值滚动）。
+        无法解析数字、或非 number_roll preset 时原样返回 stat_text。
+        """
+        preset = self._resolve_preset(card)
+        if str(preset.get("name", "")) != "number_roll":
+            return stat_text
+
+        roll_duration = float(preset.get("roll_duration", 0.9))
+        elapsed       = max(0.0, current_time - card.start_time)
+        progress      = min(1.0, elapsed / roll_duration) if roll_duration > 0 else 1.0
+        eased         = self._ease_out(progress)
+
+        return self._interpolate_stat_text(stat_text, eased)
+
+    @staticmethod
+    def _interpolate_stat_text(text: str, progress: float) -> str:
+        """
+        从文本中提取前缀数字，按 progress 插值，重新拼回原格式。
+        支持：整数、小数、含单位（亿/万/千/%/+/-）。
+        例：
+          "3亿+"   progress=0.5 → "2亿+"
+          "75%"    progress=0.6 → "45%"
+          "1,234"  progress=0.5 → "617"
+          "Top 10" → 无法解析 → "Top 10"（原样）
+        """
+        import re
+        text = (text or "").strip()
+
+        # 匹配开头的数字部分（含小数点和逗号分隔符）
+        m = re.match(r"^([\d,]+\.?\d*)(.*)", text)
+        if not m:
+            return text
+
+        num_str = m.group(1).replace(",", "")
+        suffix  = m.group(2)
+
+        try:
+            target = float(num_str)
+        except ValueError:
+            return text
+
+        current = target * progress
+        if target == int(target):
+            # 整数目标 → 显示整数
+            rolled = str(int(round(current)))
+        else:
+            # 保留小数位数与原始一致
+            decimals = len(num_str.split(".")[1]) if "." in num_str else 0
+            rolled = f"{current:.{decimals}f}"
+
+        return rolled + suffix
+
     # ── 字幕 alpha ──────────────────────────────────────────────────────────
 
     def get_subtitle_alpha(

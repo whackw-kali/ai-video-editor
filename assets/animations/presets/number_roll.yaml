@@ -1,0 +1,13 @@
+name: number_roll
+# 数字从 0 滚动到目标值（适合 stats 样式数据卡）
+animation: pop
+fade_in: 0.30
+fade_out: 0.24
+easing_in: ease_out_back
+easing_out: ease_in
+offset:
+  x: 0
+  y: 55
+# number_roll 专属参数
+roll_duration: 0.9       # 数字滚动总时长（秒）
+roll_easing: ease_out    # 滚动速率曲线
