@@ -9,21 +9,36 @@ config_overrides:
   subtitle:
     highlight_color: [92, 183, 232]
     upcoming_color: [155, 168, 186]
+    bg_color: [14, 18, 24]
+    bg_alpha: 0.76
+    bar_height_ratio: 0.098
   infocard:
     font_preset: youth
     structure_animation_preset: soft_fade
     trigger_animation_preset: pop_bounce
+    width_ratio: 0.34
+    border_radius: 20
+    bg_alpha: 0.78
+    padding_x: 24
+    padding_y: 17
+    card_gap: 12
+    title_font_size: 30
+    subtitle_font_size: 18
   title_card:
     font_preset: youth
     animation_preset: soft_fade
+    big_font_size: 62
+    top_margin: 68
+    left_margin: 30
+    desc_font_size: 18
 template_map:
   structure:
     list: business_dark
-    highlight: tech_glass
+    highlight: quote_editorial
     steps: steps_minimal
     default: business_dark
   trigger:
-    highlight: tech_glass
+    highlight: quote_editorial
     stats: stats_bold
     quote: quote_editorial
     steps: steps_minimal

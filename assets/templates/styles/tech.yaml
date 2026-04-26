@@ -9,13 +9,27 @@ config_overrides:
   subtitle:
     highlight_color: [76, 170, 255]
     upcoming_color: [148, 173, 198]
+    bg_color: [7, 14, 24]
+    bg_alpha: 0.84
+    bar_height_ratio: 0.108
   infocard:
     font_preset: tech
     structure_animation_preset: directional_slide
     trigger_animation_preset: pop_bounce
+    width_ratio: 0.36
+    border_radius: 14
+    bg_alpha: 0.88
+    padding_x: 24
+    padding_y: 18
+    title_font_size: 30
+    subtitle_font_size: 18
   title_card:
     font_preset: tech
     animation_preset: soft_fade
+    big_font_size: 72
+    top_margin: 56
+    left_margin: 22
+    desc_font_size: 18
 template_map:
   structure:
     list: tech_clean

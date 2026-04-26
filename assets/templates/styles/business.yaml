@@ -9,13 +9,27 @@ config_overrides:
   subtitle:
     highlight_color: [92, 138, 204]
     upcoming_color: [150, 165, 188]
+    bg_color: [12, 15, 21]
+    bg_alpha: 0.90
+    bar_height_ratio: 0.102
   infocard:
     font_preset: business
     structure_animation_preset: directional_slide
     trigger_animation_preset: soft_fade
+    width_ratio: 0.35
+    border_radius: 12
+    bg_alpha: 0.93
+    padding_x: 26
+    padding_y: 18
+    title_font_size: 29
+    subtitle_font_size: 18
   title_card:
     font_preset: business
     animation_preset: soft_fade
+    big_font_size: 76
+    top_margin: 52
+    left_margin: 26
+    desc_font_size: 17
 template_map:
   structure:
     list: business_dark

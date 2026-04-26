@@ -9,13 +9,27 @@ config_overrides:
   subtitle:
     highlight_color: [86, 196, 136]
     upcoming_color: [152, 182, 166]
+    bg_color: [9, 17, 14]
+    bg_alpha: 0.87
+    bar_height_ratio: 0.112
   infocard:
     font_preset: education
     structure_animation_preset: directional_slide
     trigger_animation_preset: pop_bounce
+    width_ratio: 0.39
+    border_radius: 18
+    bg_alpha: 0.90
+    padding_x: 30
+    padding_y: 22
+    title_font_size: 32
+    subtitle_font_size: 19
   title_card:
     font_preset: education
     animation_preset: soft_fade
+    big_font_size: 66
+    top_margin: 62
+    left_margin: 26
+    desc_font_size: 19
 template_map:
   structure:
     list: knowledge_light
@@ -23,7 +37,7 @@ template_map:
     steps: knowledge_board
     default: knowledge_board
   trigger:
-    highlight: tech_glass
+    highlight: knowledge_light
     stats: stats_bold
     quote: quote_editorial
     steps: steps_minimal

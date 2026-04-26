@@ -9,21 +9,35 @@ config_overrides:
   subtitle:
     highlight_color: [224, 116, 124]
     upcoming_color: [184, 156, 156]
+    bg_color: [20, 11, 14]
+    bg_alpha: 0.82
+    bar_height_ratio: 0.118
   infocard:
     font_preset: emotional
     structure_animation_preset: soft_fade
     trigger_animation_preset: quote_drift
+    width_ratio: 0.40
+    border_radius: 22
+    bg_alpha: 0.82
+    padding_x: 30
+    padding_y: 22
+    title_font_size: 33
+    subtitle_font_size: 20
   title_card:
     font_preset: emotional
     animation_preset: soft_fade
+    big_font_size: 70
+    top_margin: 64
+    left_margin: 24
+    desc_font_size: 20
 template_map:
   structure:
-    list: business_dark
-    highlight: tech_glass
+    list: quote_emotional
+    highlight: quote_emotional
     steps: steps_minimal
-    default: tech_glass
+    default: quote_emotional
   trigger:
-    highlight: tech_glass
+    highlight: quote_emotional
     stats: stats_bold
     quote: quote_emotional
     steps: steps_minimal
