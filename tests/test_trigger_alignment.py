@@ -1,0 +1,127 @@
+"""
+验证触发卡时间对齐：
+- 词级命中可回查到真实字幕时间
+- 数字写法差异（3 / 三）也能命中
+- 纯提名后紧接提示语时，应落在两者之间的过渡点，避免晚半拍
+"""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT))
+
+from src.ai_generator.trigger_time_aligner import align_trigger_cards
+from src.infocard.card_data import InfoCard
+
+
+def run_test():
+    subtitle_segments = [
+        {
+            "start": 10.0,
+            "end": 11.0,
+            "text": "今天聊一下字节跳动",
+            "words": [
+                {"word": "今天", "start": 10.0, "end": 10.2},
+                {"word": "聊", "start": 10.2, "end": 10.3},
+                {"word": "一下", "start": 10.3, "end": 10.5},
+                {"word": "字节", "start": 10.5, "end": 10.7},
+                {"word": "跳动", "start": 10.7, "end": 11.0},
+            ],
+        },
+        {
+            "start": 31.3,
+            "end": 33.06,
+            "text": "一张一名认识吗",
+            "words": [
+                {"word": "一", "start": 31.3, "end": 31.8},
+                {"word": "张", "start": 31.8, "end": 32.28},
+                {"word": "一", "start": 32.28, "end": 32.46},
+                {"word": "名", "start": 32.46, "end": 32.6},
+                {"word": "认", "start": 32.6, "end": 32.78},
+                {"word": "识", "start": 32.78, "end": 32.9},
+                {"word": "吗", "start": 32.9, "end": 33.06},
+            ],
+        },
+        {
+            "start": 40.0,
+            "end": 41.5,
+            "text": "这款产品现在日活三亿",
+            "words": [
+                {"word": "这款", "start": 40.0, "end": 40.2},
+                {"word": "产品", "start": 40.2, "end": 40.4},
+                {"word": "现在", "start": 40.4, "end": 40.6},
+                {"word": "日", "start": 40.6, "end": 40.75},
+                {"word": "活", "start": 40.75, "end": 40.9},
+                {"word": "三", "start": 40.9, "end": 41.05},
+                {"word": "亿", "start": 41.05, "end": 41.2},
+            ],
+        },
+        {
+            "start": 50.0,
+            "end": 50.8,
+            "text": "乔布斯",
+            "words": [
+                {"word": "乔", "start": 50.0, "end": 50.22},
+                {"word": "布", "start": 50.22, "end": 50.48},
+                {"word": "斯", "start": 50.48, "end": 50.8},
+            ],
+        },
+        {
+            "start": 51.4,
+            "end": 51.9,
+            "text": "在这里",
+            "words": [
+                {"word": "在", "start": 51.4, "end": 51.58},
+                {"word": "这里", "start": 51.58, "end": 51.9},
+            ],
+        },
+    ]
+
+    cards = [
+        InfoCard(
+            title="张一鸣",
+            trigger_keyword="张一鸣",
+            trigger_aliases=["一张一名"],
+            layer="trigger",
+            start_time=25.0,
+            end_time=31.0,
+        ),
+        InfoCard(
+            title="日活数据",
+            trigger_keyword="日活3亿",
+            layer="trigger",
+            start_time=20.0,
+            end_time=26.0,
+        ),
+        InfoCard(
+            title="不应猜测的人名",
+            trigger_keyword="张小龙",
+            layer="trigger",
+            start_time=50.0,
+            end_time=56.0,
+        ),
+        InfoCard(
+            title="史蒂夫·乔布斯",
+            trigger_keyword="乔布斯",
+            layer="trigger",
+            start_time=48.0,
+            end_time=54.0,
+        ),
+    ]
+
+    align_trigger_cards(cards, subtitle_segments)
+
+    assert abs(cards[0].start_time - 31.95) < 1e-6
+    assert abs(cards[0].end_time - 37.95) < 1e-6
+    assert abs(cards[1].start_time - 40.9) < 1e-6
+    assert abs(cards[1].end_time - 46.9) < 1e-6
+    assert abs(cards[2].start_time - 50.0) < 1e-6
+    assert abs(cards[2].end_time - 56.0) < 1e-6
+    assert abs(cards[3].start_time - 51.13) < 1e-6
+    assert abs(cards[3].end_time - 57.13) < 1e-6
+
+    print("✅ 触发卡时间对齐测试通过")
+
+
+if __name__ == "__main__":
+    run_test()

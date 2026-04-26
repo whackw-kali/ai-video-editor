@@ -16,13 +16,15 @@ Whisper 语音转文字模块
 ]
 """
 import json
+import re
 from pathlib import Path
 from typing import Optional
+from difflib import SequenceMatcher
 
 
 def transcribe_video(
     video_path: str,
-    model_size: str = "base",
+    model_size: str = "medium",
     language: Optional[str] = "zh",
     cache_dir: Optional[str] = None,
     word_timestamps: bool = True,   # 默认开启词级时间戳
@@ -148,6 +150,156 @@ def _transcribe_openai(
     return segments
 
 
+# ── AI 字幕校正 ──────────────────────────────────────────────────────────
+
+def correct_subtitles(
+    segments: list[dict],
+    api_key: str,
+    provider: str = "deepseek",
+    context_hint: str = "",
+) -> list[dict]:
+    """
+    用 AI 对 Whisper 转录结果做后处理校正。
+    修正错别字、专有名词、断句等问题，时间戳保持不变。
+
+    Args:
+        segments:     Whisper 输出的字幕段列表
+        api_key:      AI API Key（DeepSeek / OpenAI / Qwen）
+        provider:     服务商（deepseek / openai / qwen）
+        context_hint: 视频背景提示（如"这是一个 AI 技术教程"），提升专有名词准确率
+
+    Returns:
+        校正后的字幕段列表（仅 text 字段更新，时间戳不变）
+    """
+    if not segments or not api_key:
+        return segments
+
+    PROVIDERS = {
+        "deepseek": ("https://api.deepseek.com/v1",       "deepseek-chat"),
+        "openai":   ("https://api.openai.com/v1",          "gpt-4o-mini"),
+        "qwen":     ("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"),
+    }
+    base_url, model = PROVIDERS.get(provider, PROVIDERS["deepseek"])
+
+    # 把全部字幕拼成一段文本，每行带编号
+    lines = [f"[{i}] {s['text']}" for i, s in enumerate(segments)]
+    subtitle_block = "\n".join(lines)
+
+    system_prompt = """你是专业的字幕校对员。
+用户会提供 Whisper 自动转录的字幕，可能包含：错别字、同音字错误、专有名词识别错误、断句不自然等。
+请仔细校对并修正，保持每行的编号格式不变，只修改文字内容。
+注意：
+- 只修正明显错误，不要改变原意
+- 保留原有标点和语气
+- 人名、品牌名、产品名、技术术语如果能从上下文明显判断，应直接改正为正确写法
+- 只有在完全无法判断时，才保持原样
+- 每行必须以 [数字] 开头，格式严格保持"""
+
+    user_prompt = f"""请校对以下字幕转录文本：
+{('背景提示：' + context_hint + chr(10)) if context_hint else ''}
+{subtitle_block}
+
+输出格式：每行 [编号] 校正后文字，保持原有行数不变。"""
+
+    try:
+        from openai import OpenAI
+        client = OpenAI(api_key=api_key, base_url=base_url)
+        print(f"[Whisper] AI 字幕校正中（{provider}）...")
+        resp = client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user",   "content": user_prompt},
+            ],
+            temperature=0.1,
+            max_tokens=4000,
+        )
+        corrected_text = resp.choices[0].message.content.strip()
+        print(f"[Whisper] AI 校正完成，tokens: {resp.usage.total_tokens}")
+    except Exception as e:
+        print(f"[Whisper] AI 校正失败（{e}），保留原始转录")
+        return segments
+
+    # 解析输出，提取每行校正文字
+    corrected_segments = list(segments)  # 浅拷贝
+    for line in corrected_text.splitlines():
+        line = line.strip()
+        m = re.match(r'\[(\d+)\]\s*(.*)', line)
+        if m:
+            idx  = int(m.group(1))
+            text = m.group(2).strip()
+            if 0 <= idx < len(corrected_segments) and text:
+                corrected_segments[idx] = {**corrected_segments[idx], "text": text}
+
+    # 统计修改了多少句
+    changed = sum(
+        1 for a, b in zip(segments, corrected_segments)
+        if a["text"] != b["text"]
+    )
+    print(f"[Whisper] 共校正 {changed}/{len(segments)} 段字幕")
+    return corrected_segments
+
+
+def correct_subtitles_with_terms(
+    segments: list[dict],
+    terms: list[str],
+) -> list[dict]:
+    """
+    用已知术语/人名对字幕做轻量自动修正。
+    这是关键词驱动的转录纠正，不是在卡片层把谐音硬判成实体。
+    """
+    if not segments or not terms:
+        return segments
+
+    normalized_terms = []
+    seen = set()
+    for term in terms:
+        t = _norm_term(term)
+        if len(t) < 2 or t in seen:
+            continue
+        seen.add(t)
+        normalized_terms.append((term.strip(), t))
+
+    corrected = []
+    changed = 0
+
+    for seg in segments:
+        words = list(seg.get("words") or [])
+        text = seg.get("text", "")
+        best = None
+
+        for term, norm_term in normalized_terms:
+            candidate = _best_term_window(words, text, norm_term)
+            if candidate and (best is None or candidate["score"] > best["score"]):
+                best = {"term": term, **candidate}
+
+        if not best:
+            corrected.append(seg)
+            continue
+
+        if words and best["kind"] == "words":
+            start_idx = best["start_idx"]
+            end_idx = best["end_idx"]
+            new_words = (
+                words[:start_idx]
+                + [{
+                    "word": best["term"],
+                    "start": words[start_idx]["start"],
+                    "end": words[end_idx]["end"],
+                }]
+                + words[end_idx + 1:]
+            )
+            new_text = "".join(w["word"] for w in new_words)
+            corrected.append({**seg, "text": new_text, "words": new_words})
+        else:
+            corrected.append({**seg, "text": best["term"], "words": words})
+        changed += 1
+
+    if changed:
+        print(f"[Whisper] 术语自动修正 {changed}/{len(segments)} 段字幕")
+    return corrected
+
+
 # ── SRT 加载（不含词级，兼容旧格式）─────────────────────────────────────
 
 def load_subtitles_from_srt(srt_path: str) -> list[dict]:
@@ -196,3 +348,48 @@ def _fmt(s: float) -> str:
 def _get_cache_path(video_path, model_size, language, cache_dir) -> Path:
     stem = Path(video_path).stem
     return Path(cache_dir) / f"{stem}_{model_size}_{language or 'auto'}.json"
+
+
+def _norm_term(text: str) -> str:
+    text = (text or "").strip().lower()
+    text = text.replace(" ", "")
+    return text
+
+
+def _best_term_window(words: list[dict], text: str, norm_term: str):
+    best = None
+
+    if words:
+        is_ascii = norm_term.isascii()
+        if is_ascii:
+            min_width = 1
+        elif len(norm_term) >= 3:
+            min_width = len(norm_term)
+        else:
+            min_width = 2
+        max_width = min(len(words), len(norm_term) + 1)
+        for width in range(min_width, max_width + 1):
+            for idx in range(0, len(words) - width + 1):
+                if idx > 1:
+                    continue
+                chunk = "".join((w.get("word") or "") for w in words[idx: idx + width]).strip()
+                if not chunk:
+                    continue
+                norm_chunk = _norm_term(chunk)
+                ratio = SequenceMatcher(None, norm_chunk, norm_term).ratio()
+                threshold = 0.55 if is_ascii else 0.4
+                if len(norm_term) >= 3 and not is_ascii:
+                    threshold = 0.4
+                if ratio < threshold:
+                    continue
+                score = ratio + (0.05 if width <= len(norm_term) + 1 else 0.0)
+                candidate = {
+                    "kind": "words",
+                    "score": score,
+                    "start_idx": idx,
+                    "end_idx": idx + width - 1,
+                }
+                if best is None or candidate["score"] > best["score"]:
+                    best = candidate
+
+    return best

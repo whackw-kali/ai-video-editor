@@ -17,10 +17,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from src.utils.config_loader import load_config
-from src.subtitle.whisper_transcriber import transcribe_video, load_subtitles_from_srt, export_srt
+from src.subtitle.whisper_transcriber import (
+    transcribe_video,
+    load_subtitles_from_srt,
+    export_srt,
+    correct_subtitles_with_terms,
+)
 from src.infocard.card_data import InfoCard, TitleCard
 from src.infocard.card_config_loader import load_cards_from_file
 from src.video_processor import VideoProcessor
+from src.ai_generator.trigger_time_aligner import align_trigger_cards
 
 
 def build_demo_cards() -> list:
@@ -152,6 +158,16 @@ def main():
     elif args.cards_file:
         cards, file_kw = load_cards_from_file(args.cards_file)
         extra_keywords += file_kw
+
+    if subtitle_segments and cards:
+        terms = list(extra_keywords)
+        for card in cards:
+            if isinstance(card, InfoCard):
+                terms.extend(getattr(card, "highlight_words", []) or [])
+                terms.append(getattr(card, "trigger_keyword", "") or "")
+                terms.append(getattr(card, "title", "") or "")
+        subtitle_segments = correct_subtitles_with_terms(subtitle_segments, terms)
+        align_trigger_cards(cards, subtitle_segments)
 
     # ── 触发引擎 ──────────────────────────────────────────────────────
     if args.use_triggers and subtitle_segments and cards:

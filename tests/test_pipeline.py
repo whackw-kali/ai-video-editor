@@ -4,7 +4,6 @@
 运行：python tests/test_pipeline.py
 """
 import sys
-import os
 import numpy as np
 import cv2
 from pathlib import Path
@@ -114,9 +113,15 @@ def run_test():
             face_side = face_tracker.process_frame(frame)
 
         # 字幕叠加
-        text = subtitle_renderer.get_active_subtitle(subtitle_segments, t)
-        if text:
-            frame = subtitle_renderer.render_frame(frame, text, extra_keywords=highlight_kw)
+        seg = subtitle_renderer.get_active_subtitle(subtitle_segments, t)
+        if seg:
+            frame = subtitle_renderer.render_frame(
+                frame,
+                seg["text"],
+                extra_keywords=highlight_kw,
+                words=seg.get("words"),
+                current_time=t,
+            )
 
         # 信息卡叠加
         active = [c for c in cards if c.start_time <= t <= c.end_time]

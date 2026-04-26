@@ -1,0 +1,265 @@
+"""
+触发卡时间对齐器
+
+根据 trigger_keyword / title / alias 在字幕中回查真实提及时刻，
+把 AI 估算时间或手工时间校正到更接近实际说出该词的位置。
+"""
+from __future__ import annotations
+
+import math
+import re
+
+
+_DIGIT_MAP = str.maketrans({
+    "零": "0",
+    "一": "1",
+    "二": "2",
+    "两": "2",
+    "三": "3",
+    "四": "4",
+    "五": "5",
+    "六": "6",
+    "七": "7",
+    "八": "8",
+    "九": "9",
+})
+_PUNCT_RE = re.compile(r"[\s\W_]+", re.UNICODE)
+_CUE_WEIGHTS = {
+    "在这里": 1.0,
+    "这里": 0.9,
+    "看一下": 0.85,
+    "认识吗": 0.8,
+    "认识一下": 0.8,
+    "这是": 0.8,
+    "这个是": 0.8,
+}
+
+
+def _normalize_text(text: str) -> str:
+    text = (text or "").strip().lower().translate(_DIGIT_MAP)
+    return _PUNCT_RE.sub("", text)
+
+
+def _iter_candidates(card) -> list[str]:
+    raw = []
+    raw.append(getattr(card, "trigger_keyword", "") or "")
+    raw.append(getattr(card, "title", "") or "")
+    raw.append(getattr(card, "subtitle", "") or "")
+    raw.extend(getattr(card, "trigger_aliases", []) or [])
+    raw.extend(getattr(card, "highlight_words", []) or [])
+
+    seen = set()
+    candidates = []
+    for item in raw:
+        item = (item or "").strip()
+        key = _normalize_text(item)
+        if len(key) < 2 or key in seen:
+            continue
+        seen.add(key)
+        candidates.append(item)
+    return candidates
+
+
+def _has_trigger_cue(text: str) -> bool:
+    text = (text or "").strip()
+    return any(p in text for p in _CUE_WEIGHTS)
+
+
+def _cue_weight(text: str) -> float:
+    text = (text or "").strip()
+    matched = [weight for phrase, weight in _CUE_WEIGHTS.items() if phrase in text]
+    return max(matched) if matched else 0.0
+
+
+def _find_segment_by_time(subtitle_segments: list[dict], anchor_time: float) -> dict | None:
+    for seg in subtitle_segments:
+        seg_start = float(seg.get("start", 0.0))
+        seg_end = float(seg.get("end", seg_start))
+        if seg_start <= anchor_time <= seg_end:
+            return seg
+    return None
+
+
+def _resolve_semantic_anchor(
+    subtitle_segments: list[dict],
+    mention_time: float,
+    mention_seg: dict | None,
+    target_norm: str,
+) -> float:
+    """
+    以“真正提到这个词”的时刻为起点，再往后看一小段语义窗口：
+    - 如果后面出现“在这里 / 看一下 / 认识吗”这类展示提示语，
+      则把卡片落在提名结束和提示语之间的过渡点，避免过早或过晚。
+    - 如果没有明确提示语，就维持提及时刻。
+    """
+    semantic_lookahead = 3.2
+    if mention_seg is None:
+        return mention_time
+
+    mention_end = float(mention_seg.get("end", mention_time))
+    current_norm = _normalize_text(mention_seg.get("text", ""))
+    is_bare_mention = current_norm == target_norm
+    is_long_explanatory = len(current_norm) >= len(target_norm) + 4
+
+    if _has_trigger_cue(mention_seg.get("text", "")):
+        return mention_time
+
+    best_cue_seg = None
+    best_cue_score = -1.0
+    for seg in subtitle_segments:
+        seg_start = float(seg.get("start", 0.0))
+        if seg_start < mention_time:
+            continue
+        delay = seg_start - mention_time
+        if delay > semantic_lookahead:
+            break
+        cue_score = _cue_weight(seg.get("text", ""))
+        if cue_score <= 0:
+            continue
+        # 越靠近提及时刻的提示语越优先，但强提示语可以覆盖轻微距离差。
+        score = cue_score - delay * 0.08
+        if score > best_cue_score:
+            best_cue_seg = seg
+            best_cue_score = score
+
+    if best_cue_seg is None:
+        return mention_time
+
+    cue_start = float(best_cue_seg.get("start", mention_end))
+    gap = max(0.0, cue_start - mention_end)
+    if gap <= 0.18:
+        return cue_start
+
+    if is_bare_mention:
+        # 纯提名后面跟提示语时，落在两者之间更像“说到这里就开始展示”。
+        return mention_end + gap * 0.55
+
+    if is_long_explanatory:
+        # 说明型句子更适合贴近后面的提示语。
+        return mention_end + gap * 0.8
+
+    return mention_end + gap * 0.65
+
+
+def _score_time(base_score: float, candidate_time: float, preferred_time: float | None) -> float:
+    if preferred_time is None or math.isinf(preferred_time):
+        return base_score
+    distance = abs(candidate_time - preferred_time)
+    return base_score - min(distance, 12.0) * 0.01
+
+
+def _build_word_windows(words: list[dict], target_len: int) -> list[tuple[str, float, float]]:
+    if not words:
+        return []
+
+    windows = []
+    min_len = 1
+    max_len = min(len(words), target_len + 1)
+    for width in range(min_len, max_len + 1):
+        for idx in range(0, len(words) - width + 1):
+            chunk = words[idx: idx + width]
+            chunk_text = "".join((w.get("word") or "") for w in chunk)
+            norm = _normalize_text(chunk_text)
+            if not norm:
+                continue
+            start_time = float(chunk[0].get("start", 0.0))
+            end_time = float(chunk[-1].get("end", start_time))
+            windows.append((norm, start_time, (start_time + end_time) / 2.0))
+    return windows
+
+
+def _find_best_match_time(
+    candidate: str,
+    subtitle_segments: list[dict],
+    preferred_time: float | None = None,
+) -> tuple[float | None, float]:
+    target = _normalize_text(candidate)
+    if len(target) < 2:
+        return None, 0.0
+
+    best_time = None
+    best_score = 0.0
+
+    for seg in subtitle_segments or []:
+        seg_text = _normalize_text(seg.get("text", ""))
+        seg_start = float(seg.get("start", 0.0))
+        words = seg.get("words") or []
+
+        for window_text, window_start, window_mid in _build_word_windows(words, len(target)):
+            if target != window_text:
+                continue
+            score = _score_time(1.15, window_mid, preferred_time)
+            if score > best_score:
+                best_time, best_score = window_mid, score
+
+        if target in seg_text:
+            score = _score_time(1.0, seg_start, preferred_time)
+            if score > best_score:
+                best_time, best_score = seg_start, score
+
+    return best_time, best_score
+
+
+def align_trigger_cards(
+    cards: list,
+    subtitle_segments: list[dict],
+    duration: float = 6.0,
+) -> list:
+    """
+    根据字幕回查 trigger 卡真实提及时刻，并重写其 start_time/end_time。
+    """
+    if not cards or not subtitle_segments:
+        return cards
+
+    for card in cards:
+        if getattr(card, "layer", "structure") != "trigger":
+            continue
+
+        candidates = _iter_candidates(card)
+        if not candidates:
+            continue
+
+        preferred_time = getattr(card, "start_time", None)
+        best_time = None
+        best_score = 0.0
+        best_candidate = None
+
+        for candidate in candidates:
+            match_time, score = _find_best_match_time(
+                candidate,
+                subtitle_segments,
+                preferred_time=preferred_time,
+            )
+            if match_time is not None and score > best_score:
+                best_time = match_time
+                best_score = score
+                best_candidate = candidate
+
+        if best_time is None:
+            continue
+
+        old_start = float(getattr(card, "start_time", 0.0))
+        old_end = float(getattr(card, "end_time", old_start + duration))
+        old_span = old_end - old_start
+        card_span = old_span if 0 < old_span <= 12.0 else duration
+
+        target_norm = _normalize_text(best_candidate or "")
+        mention_seg = _find_segment_by_time(subtitle_segments, best_time)
+        anchor_time = _resolve_semantic_anchor(
+            subtitle_segments,
+            mention_time=best_time,
+            mention_seg=mention_seg,
+            target_norm=target_norm,
+        )
+
+        card.start_time = anchor_time
+        card.end_time = anchor_time + card_span
+        if getattr(card, "trigger_keyword", "") == "" and best_candidate:
+            card.trigger_keyword = best_candidate
+
+        print(
+            f"[TriggerAligner] {getattr(card, 'title', '')} -> {anchor_time:.2f}s "
+            f"(match={best_candidate}, score={best_score:.2f})"
+        )
+
+    return cards

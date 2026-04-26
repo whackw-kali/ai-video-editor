@@ -1,19 +1,23 @@
 """
 手势检测模块 - MediaPipe Hands
-检测举手动作，触发信息卡向上偏移，避开手部区域。
 
-举手判定逻辑：
-  - 手腕（WRIST）的 y 坐标 < 画面高度 * raise_threshold → 视为举手
+两个独立逻辑：
+  1. 举手偏移（raise）: 手腕 y < raise_threshold(0.45) → 卡片上移，避开手部
+  2. 侧位追踪（side） : 任意手部可见（y < side_threshold=0.85）→ 记录手腕 x，
+                        决定新卡片显示在哪侧（跟随手势侧）
+
+分开处理的原因：手在画面中部做手势时 y≈0.5~0.7，不满足 raise_threshold，
+但仍需追踪手势侧位以定位信息卡。
 
 兼容性：
   - MediaPipe < 0.10  : solutions.hands 旧版 API
-  - MediaPipe >= 0.10 : Tasks API（HandLandmarker），首次使用自动下载模型文件（~9 MB）
+  - MediaPipe >= 0.10 : Tasks API（HandLandmarker），首次使用自动下载模型（~9 MB）
 """
 from collections import deque
 from pathlib import Path
+from typing import Optional, Tuple
 import numpy as np
 
-# 模型缓存目录（项目根 assets/models/）
 _MODEL_DIR = Path(__file__).parent.parent.parent / "assets" / "models"
 _HAND_MODEL_URL  = (
     "https://storage.googleapis.com/mediapipe-models/"
@@ -25,12 +29,9 @@ DEFAULT_OFFSET_RATIO = 0.18
 
 
 def _download_model(url: str, dest: Path):
-    """下载模型文件，带进度提示"""
     import urllib.request
     dest.parent.mkdir(parents=True, exist_ok=True)
     print(f"[GestureTracker] 首次使用，下载手势模型（约 9 MB）...")
-    print(f"  URL : {url}")
-    print(f"  保存: {dest}")
 
     def reporthook(count, block_size, total_size):
         if total_size > 0:
@@ -42,18 +43,33 @@ def _download_model(url: str, dest: Path):
 
 
 class GestureTracker:
-    """检测举手手势，输出信息卡应上移的像素数"""
+    """
+    检测举手手势：
+      - process_frame() → 返回卡片上移像素数（0=不偏移）
+      - get_gesture_side() → 返回手势所在侧 "left"/"right"/None
+    """
 
     def __init__(self, config: dict):
         cfg = config.get("gesture_detection", {})
         self.enabled         = cfg.get("enabled", True)
+        # 举手偏移阈值：wrist.y < raise_threshold 才触发卡片上移
         self.raise_threshold = cfg.get("raise_threshold", 0.45)
+        # 侧位追踪阈值：wrist.y < side_threshold 就记录侧位（更宽松）
+        self.side_threshold  = cfg.get("side_threshold", 0.85)
         self.offset_ratio    = cfg.get("offset_ratio", DEFAULT_OFFSET_RATIO)
         smooth_frames        = cfg.get("smooth_frames", 10)
+        # 侧位历史用更短的窗口，响应更快（~0.13s vs 原来 ~0.8s）
+        side_frames          = cfg.get("side_frames", 6)
 
-        self._raised_history: deque[bool] = deque(maxlen=smooth_frames)
-        self._detector   = None
-        self._backend    = None   # "solutions" | "tasks" | None
+        # 举手历史（用于上移偏移判断，需平滑防抖动）
+        self._raised_history: deque[bool]            = deque(maxlen=smooth_frames)
+        # 侧位历史：任意可见手的 wrist.x（短窗口，响应快）
+        self._side_history:   deque[Optional[float]] = deque(maxlen=side_frames)
+        self._last_visible_x: Optional[float] = None
+        self._missing_side_frames = side_frames
+
+        self._detector    = None
+        self._backend     = None   # "solutions" | "tasks" | None
         self.video_height = 720
 
         if self.enabled:
@@ -62,7 +78,6 @@ class GestureTracker:
     # ── 初始化 ────────────────────────────────────────────────────────────
 
     def _init_detector(self):
-        # 1. 尝试旧版 solutions API（mediapipe < 0.10）
         try:
             import mediapipe as mp
             hands_mod = mp.solutions.hands
@@ -76,25 +91,21 @@ class GestureTracker:
             print("[GestureTracker] ✅ MediaPipe Hands（solutions）初始化完成")
             return
         except AttributeError:
-            pass   # mediapipe >= 0.10，solutions 已移除
+            pass
 
-        # 2. 尝试新版 Tasks API（mediapipe >= 0.10）
         try:
             self._init_tasks_api()
             return
         except Exception as e:
             print(f"[GestureTracker] Tasks API 初始化失败: {e}")
 
-        # 3. 完全降级
         print("[GestureTracker] ℹ️ 手势检测已禁用（不影响其他功能）")
         self.enabled = False
 
     def _init_tasks_api(self):
-        """使用 MediaPipe Tasks API（0.10+）初始化手势检测"""
         from mediapipe.tasks import python as mp_python
         from mediapipe.tasks.python import vision
 
-        # 确保模型文件存在，不存在则下载
         if not _HAND_MODEL_FILE.exists():
             _download_model(_HAND_MODEL_URL, _HAND_MODEL_FILE)
 
@@ -117,55 +128,105 @@ class GestureTracker:
 
     def process_frame(self, frame_bgr: np.ndarray) -> int:
         """
-        检测当前帧中是否有举手动作。
-
         Returns:
-            gesture_offset (int): 信息卡应上移的像素数（0 = 不偏移）
+            gesture_offset (int): 卡片应上移的像素数（0 = 不偏移）
+        同时更新内部侧位历史，供 get_gesture_side() 使用。
         """
         self.video_height = frame_bgr.shape[0]
         if not self.enabled or self._detector is None:
+            self._raised_history.append(False)
+            self._side_history.append(None)
+            self._missing_side_frames += 1
             return 0
 
-        is_raised = False
+        is_raised  = False
+        visible_x: Optional[float] = None   # 任意可见手的 wrist x
         try:
             if self._backend == "solutions":
-                is_raised = self._detect_solutions(frame_bgr)
+                is_raised, visible_x = self._detect_solutions(frame_bgr)
             elif self._backend == "tasks":
-                is_raised = self._detect_tasks(frame_bgr)
+                is_raised, visible_x = self._detect_tasks(frame_bgr)
         except Exception:
             pass
 
         self._raised_history.append(is_raised)
+        # 无论是否"举高"，只要手可见就记录侧位 x
+        self._side_history.append(visible_x)
+        if visible_x is not None:
+            self._last_visible_x = visible_x
+            self._missing_side_frames = 0
+        else:
+            self._missing_side_frames += 1
+
         raised_count = sum(self._raised_history)
         if raised_count > len(self._raised_history) / 2:
             return int(self.video_height * self.offset_ratio)
         return 0
 
-    def _detect_solutions(self, frame_bgr: np.ndarray) -> bool:
+    def get_gesture_side(self) -> Optional[str]:
+        """
+        返回当前手势所在侧：
+          - "left" / "right"：手部在画面中持续可见，返回手腕偏向的一侧
+          - None：未检测到手，退回人脸检测逻辑
+        不要求手"举高"，只要手在 side_threshold 以内可见即算。
+        """
+        # 最近刚检测到手时，优先使用最新一帧结果，减少新卡首帧的滞后感
+        if self._last_visible_x is not None and self._missing_side_frames <= 1:
+            return "left" if self._last_visible_x < 0.5 else "right"
+
+        xs = [x for x in self._side_history if x is not None]
+        # 至少 1/3 帧检测到手即可（短窗口 + 低阈值 = 响应快）
+        if len(xs) < max(1, len(self._side_history) // 3):
+            return None
+        avg_x = sum(xs) / len(xs)
+        return "left" if avg_x < 0.5 else "right"
+
+    # ── 内部检测 ─────────────────────────────────────────────────────────
+
+    def _detect_solutions(self, frame_bgr: np.ndarray) -> Tuple[bool, Optional[float]]:
+        """
+        Returns:
+            (is_raised, visible_x)
+            is_raised : wrist.y < raise_threshold
+            visible_x : wrist.x（只要手在 side_threshold 内就返回，否则 None）
+        """
         import cv2
         frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         results = self._detector.process(frame_rgb)
-        if results.multi_hand_landmarks:
-            for hand_lms in results.multi_hand_landmarks:
-                if hand_lms.landmark[0].y < self.raise_threshold:   # WRIST
-                    return True
-        return False
+        if not results.multi_hand_landmarks:
+            return False, None
 
-    def _detect_tasks(self, frame_bgr: np.ndarray) -> bool:
+        # 优先选举得最高的手（最小 y 值）
+        best = min(
+            results.multi_hand_landmarks,
+            key=lambda h: h.landmark[0].y,
+        )
+        wrist = best.landmark[0]   # WRIST
+
+        is_raised  = wrist.y < self.raise_threshold
+        visible_x  = wrist.x if wrist.y < self.side_threshold else None
+        return is_raised, visible_x
+
+    def _detect_tasks(self, frame_bgr: np.ndarray) -> Tuple[bool, Optional[float]]:
+        """
+        Returns:
+            (is_raised, visible_x)
+        """
         import cv2
         import mediapipe as mp
         frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-        mp_image = mp.Image(
-            image_format=mp.ImageFormat.SRGB,
-            data=frame_rgb,
-        )
-        result = self._detector.detect(mp_image)
-        if result.hand_landmarks:
-            for hand_lms in result.hand_landmarks:
-                # landmark[0] = WRIST，坐标已归一化
-                if hand_lms[0].y < self.raise_threshold:
-                    return True
-        return False
+        mp_image  = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame_rgb)
+        result    = self._detector.detect(mp_image)
+        if not result.hand_landmarks:
+            return False, None
+
+        # 优先选举得最高的手
+        best  = min(result.hand_landmarks, key=lambda h: h[0].y)
+        wrist = best[0]   # landmark[0] = WRIST
+
+        is_raised = wrist.y < self.raise_threshold
+        visible_x = wrist.x if wrist.y < self.side_threshold else None
+        return is_raised, visible_x
 
     # ── 清理 ─────────────────────────────────────────────────────────────
 

@@ -2,14 +2,12 @@
 MiniMax 配乐生成测试
 生成一段适合生日视频的背景音乐，保存到 output/
 """
+import os
 import sys
-import json
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
-
-MINIMAX_API_KEY = "sk-cp-J6FB71SwJTZNnlCAcXt9zLu3rsDbEQ_bBZXKJclqT0Wbxvc6Gcq_e3V5Nkp8nJnAzO6ifH_k3h-qY9gml99Yzbay6wZouuyGGh3IJAVr1KPGSopIBoedD-w"
 
 # 模拟生日视频的字幕
 TEST_SUBTITLES = [
@@ -26,11 +24,15 @@ OUTPUT_MUSIC = str(ROOT / "output" / "birthday_bgm.mp3")
 def test_music_generation():
     from src.ai_generator.music_generator import MusicGenerator
 
+    api_key = os.environ.get("MINIMAX_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("请先设置环境变量 MINIMAX_API_KEY 再运行此测试")
+
     print("=" * 50)
     print("MiniMax Music 2.6 配乐生成测试")
     print("=" * 50)
 
-    gen = MusicGenerator(api_key=MINIMAX_API_KEY)
+    gen = MusicGenerator(api_key=api_key)
 
     # 生成纯音乐背景
     print("\n▶ 生成生日主题背景音乐（纯音乐）...")

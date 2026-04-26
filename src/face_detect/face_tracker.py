@@ -53,6 +53,7 @@ class FaceTracker:
         self._backend  = None   # "solutions" | "tasks" | "opencv" | None
         self._detector = None
         self._cv_cascade = None
+        self._last_box: tuple = None  # (x, y, w, h) 像素坐标，供美化模块使用
 
         if self.enabled:
             self._init_detector()
@@ -144,25 +145,33 @@ class FaceTracker:
 
     def _detect_solutions(self, frame_bgr: np.ndarray):
         import cv2
+        h, w = frame_bgr.shape[:2]
         frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         results = self._detector.process(frame_rgb)
         if results.detections:
             best = max(results.detections, key=lambda d: d.score[0])
             bbox = best.location_data.relative_bounding_box
             self._history.append(bbox.xmin + bbox.width / 2)
+            # 转为像素坐标存 box
+            bx = max(0, int(bbox.xmin * w))
+            by = max(0, int(bbox.ymin * h))
+            bw = min(int(bbox.width * w), w - bx)
+            bh = min(int(bbox.height * h), h - by)
+            self._last_box = (bx, by, bw, bh)
 
     def _detect_tasks(self, frame_bgr: np.ndarray):
         import cv2
         import mediapipe as mp
+        frame_h, frame_w = frame_bgr.shape[:2]
         frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame_rgb)
         result = self._detector.detect(mp_image)
         if result.detections:
             best = max(result.detections, key=lambda d: d.categories[0].score)
             bbox = best.bounding_box
-            w = frame_bgr.shape[1]
-            center_x = (bbox.origin_x + bbox.width / 2) / w
+            center_x = (bbox.origin_x + bbox.width / 2) / frame_w
             self._history.append(center_x)
+            self._last_box = (bbox.origin_x, bbox.origin_y, bbox.width, bbox.height)
 
     def _detect_opencv(self, frame_bgr: np.ndarray):
         import cv2
@@ -174,8 +183,9 @@ class FaceTracker:
         )
         if len(faces) > 0:
             biggest = max(faces, key=lambda r: r[2] * r[3])
-            x, fw = biggest[0], biggest[2]
+            x, y, fw, fh = biggest
             self._history.append((x + fw / 2) / w)
+            self._last_box = (x, y, fw, fh)
 
     # ── 工具 ─────────────────────────────────────────────────────────────
 
@@ -184,6 +194,10 @@ class FaceTracker:
             return self.default_side
         avg_x = sum(self._history) / len(self._history)
         return "left" if avg_x < self.threshold else "right"
+
+    def get_last_box(self) -> tuple:
+        """返回最近一次检测到的人脸 (x, y, w, h) 像素坐标，无则返回 None"""
+        return self._last_box
 
     def close(self):
         if self._detector:

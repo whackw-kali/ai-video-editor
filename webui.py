@@ -15,40 +15,64 @@ sys.path.insert(0, str(Path(__file__).parent))
 import gradio as gr
 from src.utils.config_loader import load_config
 from src.infocard.card_config_loader import load_cards_from_file, load_cards_from_json_str
-from src.subtitle.whisper_transcriber import load_subtitles_from_srt
+from src.subtitle.whisper_transcriber import load_subtitles_from_srt, correct_subtitles_with_terms
 from src.video_processor import VideoProcessor
+from src.ai_generator.trigger_time_aligner import align_trigger_cards
 
 OUTPUT_DIR = Path(__file__).parent / "output"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
 # ── 默认信息卡 JSON（UI 编辑器初始值）──────────────────────────────────
 DEFAULT_CARDS_JSON = json.dumps({
-    "highlight_keywords": ["GPT", "AI", "剪辑"],
+    "highlight_keywords": ["关键词1", "关键词2"],
     "cards": [
         {
             "type": "title",
-            "big_title": "视频标题\n副标题",
-            "highlight_words": ["副标题"],
-            "label": "INTRO",
-            "description": "在这里输入描述文字",
+            "big_title": "视频主题\n一句话概括",
+            "highlight_words": ["一句话概括"],
+            "description": "在这里输入视频简介",
             "start_time": 0,
-            "end_time": 5,
+            "end_time": 6,
             "side": "left",
+            "theme": "default",
             "fade_in": 0.5,
             "fade_out": 0.3
         },
         {
             "type": "info",
-            "title": "第一个要点",
-            "subtitle": "补充说明文字",
-            "start_time": 5,
-            "end_time": 12,
+            "title": "核心要点标题",
+            "items": [
+                "具体要点一（15字以内）",
+                "具体要点二（15字以内）",
+                "具体要点三（可选）"
+            ],
+            "start_time": 6,
+            "end_time": 999,
             "side": "auto",
+            "theme": "default",
             "fade_in": 0.4,
             "fade_out": 0.3
         }
     ]
 }, ensure_ascii=False, indent=2)
+
+
+# ── 主题 → 字幕高亮颜色映射 ──────────────────────────────────────────
+THEME_SUBTITLE_COLOR = {
+    "tech":          [0, 140, 255],
+    "tutorial":      [0, 200, 90],
+    "inspirational": [255, 155, 0],
+    "emotional":     [175, 95, 255],
+    "celebration":   [255, 75, 140],
+    "business":      [100, 140, 200],
+    "default":       [0, 212, 255],
+}
+
+def _dominant_theme(cards_data: dict) -> str:
+    """从卡片列表中提取出现最多的主题"""
+    from collections import Counter
+    themes = [c.get("theme", "default") for c in cards_data.get("cards", [])]
+    return Counter(themes).most_common(1)[0][0] if themes else "default"
 
 
 # ── AI 生成信息卡 ─────────────────────────────────────────────────────
@@ -107,21 +131,54 @@ def ai_generate_cards(
     progress(0.5, desc=f"调用 {ai_provider} 生成信息卡...")
 
     try:
+        import cv2 as _cv2
+        _cap = _cv2.VideoCapture(video_path) if video_path else None
+        if _cap and _cap.isOpened():
+            _fps = _cap.get(_cv2.CAP_PROP_FPS) or 30.0
+            _total = int(_cap.get(_cv2.CAP_PROP_FRAME_COUNT))
+            _cap.release()
+            video_duration = _total / _fps
+        else:
+            video_duration = subtitle_segments[-1]["end"] if subtitle_segments else 60.0
+
         from src.ai_generator.card_generator import AICardGenerator
         gen = AICardGenerator(
             provider=ai_provider,
             api_key=ai_api_key.strip(),
         )
         yaml_save_path = str(OUTPUT_DIR / "ai_generated_cards.yaml")
-        cards, keywords, yaml_text = gen.generate_and_parse(
+        # 与全自动模式使用相同的 AUTO_SYSTEM_PROMPT，保证卡片格式/样式一致
+        cards, keywords, yaml_text = gen.auto_generate_all(
             subtitle_segments,
-            extra_instruction=ai_extra_instruction.strip(),
+            video_duration=video_duration,
             save_yaml_to=yaml_save_path,
         )
+        subtitle_segments = correct_subtitles_with_terms(
+            subtitle_segments,
+            _collect_term_candidates(cards, keywords),
+        )
 
-        # 转成 JSON 字符串填入编辑器
+        # 附加用户额外指令时，再做一次精调
+        if ai_extra_instruction.strip():
+            try:
+                cards2, kw2, yaml2 = gen.generate_and_parse(
+                    subtitle_segments,
+                    extra_instruction=ai_extra_instruction.strip(),
+                )
+                cards, keywords, yaml_text = cards2, kw2, yaml2
+            except Exception:
+                pass  # 额外指令精调失败，保留自动生成结果
+
+        align_trigger_cards(cards, subtitle_segments)
+
         import yaml as _yaml
         data = _yaml.safe_load(yaml_text)
+        raw_cards = data.get("cards", [])
+        for idx, card in enumerate(cards):
+            if idx >= len(raw_cards):
+                break
+            raw_cards[idx]["start_time"] = round(float(card.start_time), 2)
+            raw_cards[idx]["end_time"] = round(float(card.end_time), 2)
         json_str = json.dumps(data, ensure_ascii=False, indent=2)
 
         progress(1.0, desc="✅ 生成完成")
@@ -138,11 +195,206 @@ def ai_generate_cards(
         return DEFAULT_CARDS_JSON, f"❌ AI 生成失败:\n{traceback.format_exc()}"
 
 
+# ── 全自动一键处理 ────────────────────────────────────────────────────
+def _parse_brand_color(hex_str: str):
+    """把 #RRGGBB 字符串转为 (R,G,B) tuple，失败返回 None"""
+    if not hex_str or not hex_str.strip():
+        return None
+    h = hex_str.strip().lstrip("#")
+    if len(h) != 6:
+        return None
+    try:
+        return tuple(int(h[i:i+2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return None
+
+
+def _collect_term_candidates(cards, keywords):
+    terms = list(keywords or [])
+    for card in cards or []:
+        terms.extend(getattr(card, "highlight_words", []) or [])
+        terms.append(getattr(card, "trigger_keyword", "") or "")
+        terms.append(getattr(card, "title", "") or "")
+    return terms
+
+
+def auto_process_video(
+    video_file,
+    ai_provider: str,
+    ai_api_key: str,
+    whisper_model: str,
+    whisper_lang: str,
+    enable_music: bool,
+    music_api_key: str,
+    music_volume: float,
+    brand_color_hex: str = "",
+    output_platform: str = "youtube",
+    progress=gr.Progress(),
+):
+    """全自动流水线：上传视频 → Whisper 转录 → AI 分析生成信息卡 → 视频处理"""
+    if video_file is None:
+        return None, "❌ 请先上传视频文件"
+    if not ai_api_key.strip():
+        return None, "❌ 请填写 AI API Key（用于自动生成信息卡）"
+
+    video_path = _get_path(video_file)
+    config = load_config()
+
+    # ── 1. 转录字幕 ──────────────────────────────────────────────────────
+    progress(0.05, desc="🎙️ Whisper 转录中...")
+    try:
+        from src.subtitle.whisper_transcriber import transcribe_video
+        cache_dir = str(OUTPUT_DIR / ".subtitle_cache")
+        subtitle_segments = transcribe_video(
+            video_path,
+            model_size=whisper_model,
+            language=whisper_lang if whisper_lang != "auto" else None,
+            cache_dir=cache_dir,
+        )
+    except Exception as e:
+        return None, f"❌ Whisper 转录失败: {e}"
+
+    if not subtitle_segments:
+        return None, "❌ 未获取到字幕内容，请检查视频是否有语音"
+
+    progress(0.28, desc=f"✅ 转录完成（{len(subtitle_segments)} 段），AI 分析中...")
+
+    # ── 2. 获取视频时长 ───────────────────────────────────────────────────
+    try:
+        import cv2
+        cap = cv2.VideoCapture(video_path)
+        fps_v      = cap.get(cv2.CAP_PROP_FPS) or 30.0
+        total_f    = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        cap.release()
+        video_duration = total_f / fps_v
+    except Exception:
+        video_duration = subtitle_segments[-1]["end"]
+
+    # ── 3. AI 全自动生成信息卡 ────────────────────────────────────────────
+    progress(0.32, desc=f"🤖 {ai_provider} 分析字幕、生成信息卡...")
+    try:
+        from src.ai_generator.card_generator import AICardGenerator
+        gen = AICardGenerator(provider=ai_provider, api_key=ai_api_key.strip())
+        yaml_save_path = str(OUTPUT_DIR / "auto_generated_cards.yaml")
+        cards, keywords, yaml_text = gen.auto_generate_all(
+            subtitle_segments,
+            video_duration=video_duration,
+            save_yaml_to=yaml_save_path,
+        )
+        subtitle_segments = correct_subtitles_with_terms(
+            subtitle_segments,
+            _collect_term_candidates(cards, keywords),
+        )
+        align_trigger_cards(cards, subtitle_segments)
+    except Exception as e:
+        import traceback
+        return None, f"❌ AI 生成信息卡失败:\n{traceback.format_exc()}"
+
+    # ── 字幕高亮颜色随主题同步 ────────────────────────────────────────────
+    if cards:
+        try:
+            import yaml as _yaml
+            data  = _yaml.safe_load(yaml_text)
+            theme = _dominant_theme(data)
+            hl_color = THEME_SUBTITLE_COLOR.get(theme, THEME_SUBTITLE_COLOR["default"])
+            config.setdefault("subtitle", {})["highlight_color"] = hl_color
+        except Exception:
+            theme = "default"
+    else:
+        theme = "default"
+
+    # ── 3b. 语音触发引擎（默认开启）────────────────────────────────────────
+    trigger_report = ""
+    try:
+        from src.ai_generator.trigger_engine import TriggerEngine
+        engine = TriggerEngine()
+        events = engine.scan(subtitle_segments)
+        if events:
+            cards = engine.apply_triggers(events, cards, subtitle_segments)
+            trigger_report = f"\n🎯 触发引擎: 检测到 {len(events)} 个语音指令词"
+            engine.print_report(events)
+    except Exception as e:
+        trigger_report = f"\n⚠️ 触发引擎异常（已跳过）: {e}"
+
+    progress(0.42, desc=f"🎴 已生成 {len(cards)} 张信息卡（{theme} 主题），开始渲染...")
+
+    # ── 4. 处理视频 ───────────────────────────────────────────────────────
+    output_path = str(OUTPUT_DIR / f"auto_{Path(video_path).stem}.mp4")
+
+    def on_progress(pct, msg):
+        progress(0.42 + pct * 0.45, desc=msg)
+
+    try:
+        processor = VideoProcessor(config)
+        processor.process(
+            input_path=video_path,
+            output_path=output_path,
+            subtitle_segments=subtitle_segments,
+            cards=cards,
+            highlight_keywords=keywords or None,
+            progress_callback=on_progress,
+            brand_color=_parse_brand_color(brand_color_hex),
+            output_platform=output_platform,
+        )
+    except Exception as e:
+        import traceback
+        return None, f"❌ 视频处理失败:\n{traceback.format_exc()}"
+
+    # ── 5. 自动配乐（可选）───────────────────────────────────────────────
+    music_report = ""
+    if enable_music and music_api_key.strip():
+        try:
+            from src.ai_generator.music_generator import MusicGenerator
+            progress(0.90, desc="🎵 生成背景音乐中...")
+            music_gen  = MusicGenerator(api_key=music_api_key.strip())
+            music_path = str(OUTPUT_DIR / "bgm_auto_temp.mp3")
+            music_gen.generate_for_video(
+                subtitle_segments=subtitle_segments,
+                video_duration=video_duration,
+                output_music_path=music_path,
+                is_instrumental=True,
+            )
+            progress(0.95, desc="🎵 混音中...")
+            mixed_path = output_path.replace(".mp4", "_with_bgm.mp4")
+            music_gen.mix_into_video(
+                video_path=output_path,
+                music_path=music_path,
+                output_path=mixed_path,
+                video_duration=video_duration,
+                music_volume=music_volume,
+            )
+            import os
+            os.replace(mixed_path, output_path)
+            music_report = f"\n🎵 背景音乐: 已混入（音量 {int(music_volume*100)}%）"
+        except Exception as e:
+            err_str = str(e)
+            tip = ("（网络超时）" if "timed out" in err_str.lower()
+                   else "（API Key 无效）" if "401" in err_str
+                   else "")
+            music_report = f"\n⚠️ 配乐失败（已跳过）{tip}: {err_str[:120]}"
+
+    progress(1.0, desc="✅ 完成！")
+
+    size_mb = Path(output_path).stat().st_size / 1024 / 1024
+    kw_str  = "、".join(keywords[:6]) if keywords else "（无）"
+    msg = (
+        f"✅ 全自动处理完成！\n"
+        f"📦 输出文件: {Path(output_path).name}  ({size_mb:.1f} MB)\n"
+        f"🎙️ 字幕段数: {len(subtitle_segments)}\n"
+        f"📋 信息卡数: {len(cards)}（主题: {theme}）\n"
+        f"🔑 关键词: {kw_str}"
+        f"{trigger_report}"
+        f"{music_report}\n"
+        f"💾 卡片配置已保存: {yaml_save_path}"
+    )
+    return output_path, msg
+
+
 # ── 主视频处理函数 ─────────────────────────────────────────────────────
 def process_video(
     video_file,
     srt_file,
-    cards_json: str,
+    cards_json,
     whisper_model: str,
     whisper_lang: str,
     disable_face: bool,
@@ -151,6 +403,17 @@ def process_video(
     enable_music: bool,
     music_api_key: str,
     music_volume: float,
+    enable_correction: bool,
+    correction_hint: str,
+    correction_provider: str,
+    correction_api_key: str,
+    disable_beauty: bool = False,
+    beauty_smooth: float = 0.65,
+    beauty_brighten: float = 0.30,
+    beauty_bg: float = 0.55,
+    beauty_warmth: float = 0.18,
+    brand_color_hex: str = "",
+    output_platform: str = "youtube",
     progress=gr.Progress(),
 ):
     """Gradio 主处理函数"""
@@ -161,11 +424,23 @@ def process_video(
     video_path = _get_path(video_file)
     srt_path   = _get_path(srt_file)
 
+    # 兼容新版 Gradio（gr.Code 可能返回 dict）
+    cards_json = _coerce_str(cards_json)
+
     config = load_config()
     if disable_face:
         config["face_detection"]["enabled"] = False
     if disable_gesture:
         config["gesture_detection"]["enabled"] = False
+    # 美化参数写入 config
+    config["beauty"] = {
+        "enabled":          not disable_beauty,
+        "smooth_strength":  beauty_smooth,
+        "brighten_strength": beauty_brighten,
+        "bg_strength":      beauty_bg,
+        "bg_enhance":       beauty_bg > 0,
+        "warmth":           beauty_warmth,
+    }
 
     progress(0.05, desc="加载配置...")
 
@@ -192,14 +467,43 @@ def process_video(
         except Exception as e:
             return None, f"⚠️ Whisper 转录失败（{e}），将跳过字幕继续处理"
 
+    # ── AI 字幕校正（可选）──────────────────────────────────────────────
+    if enable_correction and subtitle_segments and correction_api_key.strip():
+        try:
+            from src.subtitle.whisper_transcriber import correct_subtitles
+            progress(0.28, desc="🤖 AI 字幕校正中...")
+            subtitle_segments = correct_subtitles(
+                subtitle_segments,
+                api_key=correction_api_key.strip(),
+                provider=correction_provider,
+                context_hint=correction_hint.strip(),
+            )
+        except Exception as e:
+            print(f"[WebUI] AI 字幕校正失败（已跳过）: {e}")
+
     # ── 加载信息卡 ───────────────────────────────────────────────────────
     cards = []
     keywords = []
     try:
         if cards_json.strip():
             cards, keywords = load_cards_from_json_str(cards_json)
+            subtitle_segments = correct_subtitles_with_terms(
+                subtitle_segments,
+                _collect_term_candidates(cards, keywords),
+            )
+            align_trigger_cards(cards, subtitle_segments)
     except Exception as e:
         return None, f"❌ 信息卡 JSON 解析失败: {e}"
+
+    # ── 字幕颜色随卡片主题自动同步 ──────────────────────────────────────
+    if cards:
+        try:
+            data = json.loads(cards_json) if cards_json.strip() else {}
+            theme = _dominant_theme(data)
+            hl_color = THEME_SUBTITLE_COLOR.get(theme, THEME_SUBTITLE_COLOR["default"])
+            config.setdefault("subtitle", {})["highlight_color"] = hl_color
+        except Exception:
+            pass
 
     # ── 关键词触发引擎（可选）──────────────────────────────────────────
     trigger_report = ""
@@ -232,6 +536,8 @@ def process_video(
             cards=cards,
             highlight_keywords=keywords or None,
             progress_callback=on_progress,
+            brand_color=_parse_brand_color(brand_color_hex),
+            output_platform=output_platform,
         )
     except Exception as e:
         import traceback
@@ -281,8 +587,16 @@ def process_video(
             music_report = f"\n🎵 背景音乐: 已混入（音量 {int(music_volume*100)}%）"
 
         except Exception as e:
-            import traceback
-            music_report = f"\n⚠️ 配乐生成失败（已跳过）:\n  {e}"
+            err_str = str(e)
+            if "timed out" in err_str.lower() or "timeout" in err_str.lower():
+                tip = "（网络超时：MiniMax 服务器响应慢，可稍后重试或检查网络/API Key）"
+            elif "401" in err_str or "unauthorized" in err_str.lower():
+                tip = "（API Key 无效，请检查 MiniMax API Key 是否正确）"
+            elif "429" in err_str:
+                tip = "（请求过于频繁，请稍后重试）"
+            else:
+                tip = ""
+            music_report = f"\n⚠️ 配乐生成失败（已跳过）{tip}:\n  {err_str}"
 
     progress(1.0, desc="✅ 完成！")
 
@@ -298,15 +612,35 @@ def process_video(
     return output_path, msg
 
 
-def build_timeline_html(cards_json: str, duration: float) -> str:
+def _coerce_str(v) -> str:
+    """兼容新版 Gradio：gr.Code 可能返回 dict {'value': ..., 'language': ...}"""
+    if isinstance(v, dict):
+        return v.get("value") or v.get("code") or "{}"
+    return str(v) if v else "{}"
+
+
+def _coerce_float(v, default: float = 60.0) -> float:
+    """兼容新版 Gradio：gr.Number 可能返回 dict 或 None"""
+    if isinstance(v, dict):
+        v = v.get("value", default)
+    try:
+        return float(v) if v is not None else default
+    except (TypeError, ValueError):
+        return default
+
+
+def build_timeline_html(cards_json, duration) -> str:
     """生成可交互时间轴 HTML，支持拖拽调整信息卡时间"""
+    cards_json = _coerce_str(cards_json)
+    duration   = _coerce_float(duration, 60.0)
+
     try:
         data = json.loads(cards_json) if cards_json.strip() else {}
         cards = data.get("cards", [])
     except Exception:
         cards = []
 
-    duration = max(float(duration), 10.0)
+    duration = max(duration, 10.0)
     cards_json_escaped = json.dumps(cards).replace("'", "\\'").replace("</", "<\\/")
 
     CARD_COLORS = {
@@ -459,8 +793,10 @@ def build_timeline_html(cards_json: str, duration: float) -> str:
     return html
 
 
-def timeline_sync_to_editor(sync_value: str, cards_json: str) -> str:
+def timeline_sync_to_editor(sync_value, cards_json) -> str:
     """将时间轴拖拽结果同步回 JSON 编辑器"""
+    sync_value = _coerce_str(sync_value)
+    cards_json = _coerce_str(cards_json)
     if not sync_value or not sync_value.strip():
         return cards_json
     try:
@@ -475,7 +811,8 @@ def timeline_sync_to_editor(sync_value: str, cards_json: str) -> str:
         return cards_json
 
 
-def preview_cards_json(cards_json: str) -> str:
+def preview_cards_json(cards_json) -> str:
+    cards_json = _coerce_str(cards_json)
     """解析 JSON，返回卡片摘要供预览"""
     try:
         data = json.loads(cards_json)
@@ -512,7 +849,92 @@ with gr.Blocks(
     **自动字幕 + 动态信息卡 + 人脸/手势智能定位 + AI 生成 + 自动配乐**
     """)
 
-    with gr.Row():
+    with gr.Tabs():
+
+     with gr.TabItem("⚡ 全自动模式（推荐）"):
+      gr.Markdown("上传视频 + 填写 AI Key，其余全部自动完成：转录字幕 → AI 分析内容 → 生成信息卡 → 人脸定位 → 渲染输出")
+      with gr.Row():
+        with gr.Column(scale=1):
+            auto_video_input = gr.Video(label="上传视频", sources=["upload"])
+
+            with gr.Group():
+                with gr.Row():
+                    auto_ai_provider = gr.Dropdown(
+                        ["deepseek", "openai", "qwen"],
+                        value="deepseek",
+                        label="AI 服务商",
+                    )
+                    auto_whisper_model = gr.Dropdown(
+                        ["tiny", "base", "small", "medium", "large-v3"],
+                        value="medium",
+                        label="Whisper 模型",
+                    )
+                    auto_whisper_lang = gr.Dropdown(
+                        ["zh", "en", "ja", "ko", "auto"],
+                        value="zh",
+                        label="语言",
+                    )
+                auto_ai_key = gr.Textbox(
+                    label="AI API Key（DeepSeek / OpenAI / Qwen）",
+                    placeholder="sk-...",
+                    type="password",
+                    lines=1,
+                )
+
+            with gr.Accordion("🎵 自动配乐（可选）", open=False):
+                auto_enable_music = gr.Checkbox(label="启用自动配乐", value=False)
+                auto_music_key = gr.Textbox(
+                    label="MiniMax API Key",
+                    placeholder="sk-cp-...",
+                    type="password",
+                    lines=1,
+                )
+                auto_music_vol = gr.Slider(
+                    minimum=0.05, maximum=0.5, value=0.25, step=0.05,
+                    label="背景音乐音量",
+                )
+
+            with gr.Accordion("🎨 输出设置", open=False):
+                with gr.Row():
+                    auto_output_platform = gr.Dropdown(
+                        choices=[
+                            ("YouTube 横屏 16:9（默认）", "youtube"),
+                            ("抖音 / Reels / Shorts 竖屏 9:16", "douyin"),
+                            ("Instagram 方形 1:1", "instagram"),
+                        ],
+                        value="youtube",
+                        label="输出平台",
+                    )
+                    auto_brand_color = gr.Textbox(
+                        label="品牌主色（HEX，可选）",
+                        placeholder="#00D4FF",
+                        lines=1,
+                    )
+                gr.Markdown(
+                    "<small style='color:#888'>品牌色会覆盖卡片主题色和字幕高亮色。竖屏模式需要 ffmpeg。</small>"
+                )
+
+            auto_btn = gr.Button("⚡ 一键全自动处理", variant="primary", size="lg")
+
+        with gr.Column(scale=1):
+            auto_video_output = gr.Video(label="处理结果", interactive=False)
+            auto_status = gr.Textbox(
+                label="处理状态", lines=10, interactive=False, value="等待处理..."
+            )
+
+      auto_btn.click(
+        fn=auto_process_video,
+        inputs=[
+            auto_video_input, auto_ai_provider, auto_ai_key,
+            auto_whisper_model, auto_whisper_lang,
+            auto_enable_music, auto_music_key, auto_music_vol,
+            auto_brand_color, auto_output_platform,
+        ],
+        outputs=[auto_video_output, auto_status],
+      )
+
+     with gr.TabItem("⚙️ 手动 / 高级模式"):
+      with gr.Row():
         # ── 左列：输入 ──────────────────────────────────────────────
         with gr.Column(scale=1):
             gr.Markdown("### 📥 输入")
@@ -526,8 +948,8 @@ with gr.Blocks(
                 )
                 with gr.Row():
                     whisper_model = gr.Dropdown(
-                        ["tiny", "base", "small", "medium"],
-                        value="base",
+                        ["tiny", "base", "small", "medium", "large-v3"],
+                        value="medium",
                         label="Whisper 模型",
                     )
                     whisper_lang = gr.Dropdown(
@@ -535,6 +957,36 @@ with gr.Blocks(
                         value="zh",
                         label="语言",
                     )
+                with gr.Row():
+                    enable_correction = gr.Checkbox(
+                        label="🤖 AI 字幕校正（修正错别字/专有名词）",
+                        value=False,
+                    )
+                correction_hint = gr.Textbox(
+                    label="视频背景提示（可选，提升专有名词准确率）",
+                    placeholder="例如：这是一个 AI 工具教程，涉及 GPT、Whisper、MediaPipe 等技术",
+                    lines=1,
+                    visible=False,
+                )
+                correction_provider = gr.Dropdown(
+                    ["deepseek", "openai", "qwen"],
+                    value="deepseek",
+                    label="校正 AI 服务商",
+                    visible=False,
+                )
+                correction_api_key = gr.Textbox(
+                    label="校正 API Key",
+                    placeholder="sk-...",
+                    type="password",
+                    lines=1,
+                    visible=False,
+                )
+                # 勾选后展开校正设置
+                enable_correction.change(
+                    fn=lambda x: [gr.update(visible=x)] * 3,
+                    inputs=[enable_correction],
+                    outputs=[correction_hint, correction_provider, correction_api_key],
+                )
 
             # ── AI 生成信息卡 ──────────────────────────────────────
             with gr.Accordion("🤖 AI 自动生成信息卡", open=False, elem_classes=["ai-section"]):
@@ -581,7 +1033,7 @@ with gr.Blocks(
                 gr.Markdown("*填写视频总时长后点击「渲染时间轴」，拖拽卡片边缘或主体调整时间，完成后点击「同步到编辑器」*")
                 with gr.Row():
                     timeline_duration = gr.Number(
-                        value=60, label="视频总时长（秒）", precision=1, minimum=5
+                        value=60, label="视频总时长（秒）", precision=1
                     )
                     render_tl_btn = gr.Button("🎞 渲染时间轴", size="sm")
                     apply_tl_btn  = gr.Button("↑ 同步到编辑器", size="sm", variant="primary")
@@ -621,13 +1073,52 @@ with gr.Blocks(
                     label="背景音乐音量（原声保留 100%）",
                 )
 
-            with gr.Accordion("⚙️ 高级选项", open=False):
+            with gr.Accordion("⚙️ 高级选项", open=True):
+
+                gr.Markdown("**🎯 卡片定位**")
+                with gr.Row():
+                    disable_face    = gr.Checkbox(label="禁用人脸检测（固定卡片位置）", value=False)
+                    disable_gesture = gr.Checkbox(label="禁用手势检测", value=False)
+                gr.Markdown(
+                    "<small style='color:#888'>有手势时卡片优先跟随手势侧；无手势时跟随人脸对侧</small>",
+                    visible=True,
+                )
+
+                gr.Markdown("**🎯 语音触发引擎**")
                 use_trigger_engine = gr.Checkbox(
                     label="启用语音触发引擎（检测「下一页」「重点」等指令词，自动切换卡片）",
-                    value=False,
+                    value=True,
                 )
-                disable_face    = gr.Checkbox(label="禁用人脸检测（固定卡片位置）")
-                disable_gesture = gr.Checkbox(label="禁用手势检测")
+
+                gr.Markdown("**✨ 人物美化 & 背景光线**")
+                with gr.Row():
+                    disable_beauty  = gr.Checkbox(label="禁用美化", value=False)
+                with gr.Row():
+                    beauty_smooth   = gr.Slider(0, 1, value=0.65, step=0.05, label="磨皮强度")
+                    beauty_brighten = gr.Slider(0, 1, value=0.30, step=0.05, label="亮肤强度")
+                with gr.Row():
+                    beauty_bg       = gr.Slider(0, 1, value=0.55, step=0.05, label="背景光线增强")
+                    beauty_warmth   = gr.Slider(0, 1, value=0.18, step=0.05, label="色温暖化")
+
+                gr.Markdown("**🎨 品牌 & 输出平台**")
+                with gr.Row():
+                    output_platform = gr.Dropdown(
+                        choices=[
+                            ("YouTube 横屏 16:9（默认）", "youtube"),
+                            ("抖音 / Reels / Shorts 竖屏 9:16", "douyin"),
+                            ("Instagram 方形 1:1", "instagram"),
+                        ],
+                        value="youtube",
+                        label="输出平台",
+                    )
+                    brand_color_hex = gr.Textbox(
+                        label="品牌主色（HEX，可选）",
+                        placeholder="#00D4FF",
+                        lines=1,
+                    )
+                gr.Markdown(
+                    "<small style='color:#888'>品牌色覆盖所有卡片强调色 + 字幕高亮色。竖屏/方形输出需要 ffmpeg。</small>"
+                )
 
             process_btn = gr.Button("🚀 开始处理", variant="primary", size="lg")
 
@@ -644,22 +1135,80 @@ with gr.Blocks(
     gr.Markdown("""
     ### 📖 使用说明
 
-    **基础流程：**
+    #### ⚡ 全自动模式（推荐）
+    1. 切换到「⚡ 全自动模式」标签页
+    2. 上传视频，填入 AI API Key（DeepSeek / OpenAI / Qwen 任选）
+    3. 按需展开「🎨 输出设置」选择平台比例或填入品牌色
+    4. 点击「一键全自动处理」— 自动完成：转录字幕 → AI 分析内容 → 生成信息卡（含样式/动画）→ 人脸/手势定位 → 美化渲染 → 输出
+
+    #### ⚙️ 手动 / 高级模式
     1. 上传视频（MP4 / MOV / AVI 等）
     2. 上传 SRT 字幕，或留空让 Whisper 自动转录
-    3. 编辑信息卡 JSON，或用 🤖 AI 一键生成
-    4. 点击 **开始处理**
+    3. 信息卡（三选一）：直接编辑 JSON / 展开「🤖 AI 自动生成信息卡」填 Key 生成 / 留空只保留字幕
+    4. 按需配置高级选项（美化、平台、品牌色等）
+    5. 点击「🚀 开始处理」
 
-    **信息卡 JSON 字段说明：**
-    - `type: "title"` → 大标题卡（左侧全高型）
-    - `type: "info"` → 小信息卡（可多张堆叠）
-    - `side: "auto"` → 根据人脸位置自动左/右；`"left"` / `"right"` 固定位置
-    - `fade_in` / `fade_out` → 淡入淡出秒数（建议 0.3~0.6）
+    #### 📋 信息卡 JSON 格式（完整版）
+    ```json
+    {
+      "highlight_keywords": ["关键词1", "关键词2"],
+      "cards": [
+        {
+          "type": "title",
+          "big_title": "视频主题\\n一句话概括",
+          "highlight_words": ["一句话概括"],
+          "description": "视频简介",
+          "start_time": 0, "end_time": 6,
+          "side": "left", "theme": "tech",
+          "animation": "fade",
+          "fade_in": 0.5, "fade_out": 0.3
+        },
+        {
+          "type": "info",
+          "title": "核心要点",
+          "style": "list",
+          "animation": "slide",
+          "items": ["要点一（15字内）", "要点二", "要点三（可选）"],
+          "start_time": 6, "end_time": 999,
+          "side": "auto", "theme": "tech",
+          "fade_in": 0.4, "fade_out": 0.3
+        },
+        {
+          "type": "info",
+          "title": "关键数据",
+          "style": "stats",
+          "animation": "pop",
+          "items": ["83%", "用户满意度提升"],
+          "start_time": 20, "end_time": 999,
+          "side": "auto", "theme": "inspirational"
+        }
+      ]
+    }
+    ```
 
-    **AI 功能说明：**
-    - 🤖 **AI 生成信息卡**：需要 DeepSeek / OpenAI / Qwen API Key，自动分析字幕生成信息卡配置
-    - 🎯 **语音触发引擎**：识别字幕中的「下一页」「重点」「继续」等指令词，自动调整卡片切换时机
-    - 🎵 **自动配乐**：需要 MiniMax API Key，根据字幕情绪生成背景音乐并混入视频
+    #### 🎨 卡片样式（style 字段）
+    | style | 适用场景 | 特点 |
+    |---|---|---|
+    | `list` | 多条并列要点 | 标题 + · 列表，多卡时自动加 ①②③ |
+    | `quote` | 名言/金句/核心观点 | 大号引言 + 左侧竖线 + 来源署名（subtitle） |
+    | `stats` | 数字/百分比/数据 | 超大数字居中（items[0]）+ 说明（items[1]）|
+    | `highlight` | 单条重点/结论 | 粗彩色左边框 + 简洁要点，无项目符号 |
+    | `steps` | 操作步骤/流程 | 圆形序号 ①②③ + 竖线连接，强调顺序感 |
+
+    #### 🎬 进场动画（animation 字段）
+    - `fade`：淡入淡出（默认，适合所有场景）
+    - `slide`：从卡片所在侧滑入（右侧卡从右进，左侧卡从左进）
+    - `pop`：从下方弹出（适合 stats / quote 等需视觉冲击的卡片）
+
+    #### ⚙️ 高级选项说明
+    - **卡片定位优先级**：手势侧 > 人脸对侧 > 默认右侧；每张卡在首帧独立判断
+    - **语音触发引擎**：检测「下一页」「重点」「继续」等指令词，自动调整卡片时机
+    - **人物美化**：磨皮 + 亮肤，仅作用于人脸区域，边缘羽化融合
+    - **背景光线**：CLAHE 自适应对比度 + 色温暖化，改善曝光不均
+    - **品牌主色**：填入 HEX 颜色（如 `#FF6B00`），覆盖全部卡片强调色和字幕高亮色
+    - **输出平台**：抖音/Shorts/Reels 选 9:16，模糊背景自动填充；Instagram 选 1:1；需要 ffmpeg
+    - **🎵 自动配乐**：MiniMax API Key，根据字幕情绪生成背景音乐并混入
+    - **🤖 AI 字幕校正**：用 AI 修正 Whisper 错别字和专有名词（勾选后展开设置）
     """)
 
     # ── 事件绑定 ─────────────────────────────────────────────────────
@@ -681,6 +1230,11 @@ with gr.Blocks(
             disable_face, disable_gesture,
             use_trigger_engine,
             enable_music, music_api_key, music_volume,
+            enable_correction, correction_hint,
+            correction_provider, correction_api_key,
+            disable_beauty, beauty_smooth, beauty_brighten,
+            beauty_bg, beauty_warmth,
+            brand_color_hex, output_platform,
         ],
         outputs=[video_output, status_box],
     )

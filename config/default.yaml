@@ -17,24 +17,26 @@ subtitle:
 
 # ---------- 信息卡配置 ----------
 infocard:
-  width_ratio: 0.30               # 信息卡宽度占视频宽度的比例
-  margin: 24                      # 信息卡距屏幕边缘距离（像素）
-  card_gap: 12                    # 多张卡片之间的间距（像素）
+  width_ratio: 0.36               # 信息卡宽度占视频宽度的比例
+  margin: 28                      # 信息卡距屏幕边缘距离（像素）
+  card_gap: 8                     # 多张卡片之间的间距（像素，列表模式更紧凑）
   top_offset: 80                  # 第一张卡距顶部的距离（像素）
-  padding_x: 20                   # 卡片内水平内边距
-  padding_y: 16                   # 卡片内垂直内边距
-  border_radius: 10               # 圆角半径（像素）
+  padding_x: 24                   # 卡片内水平内边距
+  padding_y: 18                   # 卡片内垂直内边距
+  border_radius: 12               # 圆角半径（像素）
   bg_color: [18, 18, 28]         # 卡片背景色 RGB
-  bg_alpha: 0.88                  # 卡片透明度
-  border_color: [50, 50, 70]     # 卡片边框色 RGB
+  bg_alpha: 0.90                  # 卡片透明度
+  border_color: [60, 60, 90]     # 卡片边框色 RGB
   border_width: 1                 # 边框宽度（像素，0=无边框）
-  title_font_size: 22             # 标题字体大小
+  title_font_size: 30             # 标题字体大小（加大，确保清晰可读）
   title_color: [255, 255, 255]   # 标题颜色 RGB
-  subtitle_font_size: 14          # 小标题字体大小
-  subtitle_color: [160, 160, 180] # 小标题颜色 RGB
+  subtitle_font_size: 20          # 小标题字体大小
+  subtitle_color: [180, 180, 200] # 小标题颜色 RGB
   label_color: [0, 212, 255]     # 标签颜色 RGB（青色）
-  label_font_size: 12             # 标签字体大小
+  label_font_size: 16             # 标签字体大小
   title_highlight_color: [0, 212, 255]  # 标题内高亮词颜色
+  list_number_color: [0, 212, 255]      # 列表序号颜色
+  list_number_font_size: 28             # 列表序号字体大小
 
 # ---------- 大标题卡配置（左侧全屏型）----------
 title_card:
@@ -71,6 +73,22 @@ gesture_detection:
   raise_threshold: 0.45       # 手腕 y 归一化坐标 < 此值视为举手
   offset_ratio: 0.18          # 举手时卡片上移比例（相对视频高度）
   smooth_frames: 10           # 平滑帧数，防止抖动
+  side_window_lookback: 3.0   # 结构卡锁定侧位时，向前回看多少秒的手势
+  side_window_lookahead: 10.0 # 结构卡锁定侧位时，向后参考多少秒的手势
+  trigger_side_window_lookback: 1.5   # 触发卡向前回看多少秒，更贴当前时刻
+  trigger_side_window_lookahead: 2.0  # 触发卡向后参考多少秒，避免被后续手势带偏
+  trigger_future_gesture_lookahead: 5.5 # 触发卡优先采用出场后的一次稳定指向手势
+  trigger_nearest_match_threshold: 1.0 # 触发卡优先采用 start_time 附近最近一次手势
+  trigger_relock_grace_period: 1.5    # 触发卡出场后若很快检测到手势，允许补锁一次侧位
+
+# ---------- 美化配置 ----------
+beauty:
+  enabled: true
+  smooth_strength: 0.65         # 磨皮强度 0~1（双边滤波，0=关，1=最强）
+  brighten_strength: 0.30       # 亮肤强度 0~1（人脸区域提亮）
+  bg_strength: 0.55             # 背景光线增强 0~1（CLAHE 自适应对比度）
+  bg_enhance: true              # 是否开启背景光线增强
+  warmth: 0.18                  # 色温暖化 0~1（0=不调，越大越暖）
 
 # ---------- Whisper 配置 ----------
 whisper:

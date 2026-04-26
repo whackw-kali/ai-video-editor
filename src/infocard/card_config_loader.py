@@ -52,6 +52,8 @@ def load_cards_from_file(
         fade_in  = float(item.get("fade_in", 0.3))
         fade_out = float(item.get("fade_out", 0.2))
 
+        theme = item.get("theme", "default")
+
         if card_type == "title":
             card = TitleCard(
                 big_title=item.get("big_title", ""),
@@ -61,21 +63,36 @@ def load_cards_from_file(
                 start_time=start,
                 end_time=end,
                 side=side or "left",
+                theme=theme,
+                animation=item.get("animation", "fade"),
             )
         else:
+            style           = item.get("style", "list")
+            animation       = item.get("animation", "fade")
+            layer           = item.get("layer", "structure")
+            trigger_keyword = item.get("trigger_keyword", "")
+            trigger_aliases = item.get("trigger_aliases", [])
             card = InfoCard(
                 title=item.get("title", ""),
                 subtitle=item.get("subtitle", ""),
                 label=item.get("label", ""),
+                items=item.get("items", []),
                 highlight_words=item.get("highlight_words", []),
                 start_time=start,
                 end_time=end,
                 side=side,
+                theme=theme,
+                style=style,
+                animation=animation,
+                layer=layer,
+                trigger_keyword=trigger_keyword,
+                trigger_aliases=trigger_aliases,
             )
 
-        # 把动画参数附在 card 上（扩展属性）
-        card._fade_in  = fade_in
-        card._fade_out = fade_out
+        # 把动画参数附在 card 上（扩展属性，AnimationEngine 读取）
+        card._fade_in   = fade_in
+        card._fade_out  = fade_out
+        card._animation = item.get("animation", "fade")
         cards.append(card)
 
     print(f"[CardLoader] 从 {path.name} 加载了 {len(cards)} 张信息卡")
