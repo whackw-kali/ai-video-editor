@@ -305,6 +305,11 @@ class InfoCardRenderer:
         max_lines = max(1, self._metrics(card)["title_max_lines"])
         return lines[:max_lines]
 
+    def _answer_meta(self, card: InfoCard) -> tuple[str, str]:
+        answer_text = str(getattr(card, "_answer_text", "") or "").strip()
+        answer_label = str(getattr(card, "_answer_label", "") or "").strip()
+        return answer_text, answer_label
+
     def _split_compare_content(self, card: InfoCard) -> tuple[str, str]:
         items = [str(item).strip() for item in (card.items or []) if str(item).strip()]
         if len(items) >= 2:
@@ -421,6 +426,8 @@ class InfoCardRenderer:
             title_font = self._scaled_font(f["title"], m["title_scale"])
             subtitle_font = self._scaled_font(f["body"], m["subtitle_scale"])
             subtitle, detail_items = self._person_subtitle_and_items(card)
+            answer_text, answer_label = self._answer_meta(card)
+            detail_items = [item for item in detail_items if item.strip() and item.strip() != answer_text]
             if card.label:
                 _, lh = get_text_size(card.label, f["label"])
                 h += lh + m["label_gap"]
@@ -432,6 +439,9 @@ class InfoCardRenderer:
             for item in detail_items[:3]:
                 _, ih = get_text_size(item or "A", f["body"])
                 h += ih + m["item_gap"]
+            if answer_text:
+                _, ah = get_text_size(answer_text or "A", f["body"])
+                h += ah + m["item_gap"] + 12
             return h
 
         if m["template_name"] == "compare_card":
@@ -480,6 +490,7 @@ class InfoCardRenderer:
             return h
 
         if style == "highlight":
+            answer_text, _ = self._answer_meta(card)
             if card.label:
                 _, lh = get_text_size(card.label, f["label"])
                 h += lh + m["label_gap"]
@@ -494,6 +505,9 @@ class InfoCardRenderer:
             if card.subtitle and not card.items:
                 _, sh = get_text_size(card.subtitle, f["body"])
                 h += sh + m["item_gap"]
+            if answer_text:
+                _, ah = get_text_size(answer_text or "A", f["body"])
+                h += ah + m["item_gap"] + 10
             return h
 
         if style == "steps":
@@ -734,6 +748,8 @@ class InfoCardRenderer:
         title_font = self._scaled_font(f["title"], m["title_scale"])
         subtitle_font = self._scaled_font(f["body"], m["subtitle_scale"])
         subtitle, detail_items = self._person_subtitle_and_items(card)
+        answer_text, answer_label = self._answer_meta(card)
+        detail_items = [item for item in detail_items if item.strip() and item.strip() != answer_text]
 
         layer = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(layer)
@@ -816,13 +832,30 @@ class InfoCardRenderer:
             text_x = tx
             nh = 0
 
-        for idx, item in enumerate(detail_items[:3]):
+        for idx, item in enumerate(detail_items[:2]):
             dot = "• " if idx == 0 and not list_num else "· "
             _draw(draw, (text_x, ty), dot, f["body"], (*s["dot"], int(220 * alpha)))
             dw, _ = get_text_size(dot, f["body"])
             self._draw_hl(draw, item, text_x + dw, ty, f["body"], s["item"], card.highlight_words, s["accent"])
             _, ih = get_text_size(item or "A", f["body"])
             ty += max(ih, nh) + m["item_gap"] - (0 if idx else 2)
+
+        if answer_text:
+            ty += 4
+            tag_font = self._scaled_font(f["label"], 0.92)
+            answer_font = self._scaled_font(f["body"], 1.02)
+            label = answer_label or "提示"
+            lw, lh = get_text_size(label, tag_font)
+            chip_h = lh + 6
+            chip_w = lw + 14
+            draw.rounded_rectangle(
+                [text_x, ty + 1, text_x + chip_w, ty + chip_h],
+                radius=chip_h // 2,
+                fill=(*s["accent"], int(210 * alpha)),
+            )
+            _draw(draw, (text_x + 7, ty + 4), label, tag_font, (255, 255, 255, int(255 * alpha)))
+            ans_x = text_x + chip_w + 10
+            self._draw_hl(draw, answer_text, ans_x, ty + 1, answer_font, s["accent"], card.highlight_words, s["title"])
 
         return Image.alpha_composite(pil, layer)
 
@@ -1030,6 +1063,7 @@ class InfoCardRenderer:
 
         tx = x + m["padding_x"] + m["highlight_bar_width"]
         ty = y + m["padding_y"]
+        answer_text, answer_label = self._answer_meta(card)
 
         if card.label:
             _draw(draw, (tx, ty), card.label, f["label"],
@@ -1056,6 +1090,23 @@ class InfoCardRenderer:
         elif card.subtitle:
             _draw(draw, (tx, ty), card.subtitle, f["body"],
                   (*s["sub"], int(200 * alpha)))
+
+        if answer_text:
+            ty += 4
+            tag_font = self._scaled_font(f["label"], 0.88)
+            answer_font = self._scaled_font(f["body"], 1.0)
+            label = answer_label or "提示"
+            lw, lh = get_text_size(label, tag_font)
+            chip_h = lh + 6
+            chip_w = lw + 14
+            draw.rounded_rectangle(
+                [tx, ty + 1, tx + chip_w, ty + chip_h],
+                radius=chip_h // 2,
+                fill=(*s["accent"], int(210 * alpha)),
+            )
+            _draw(draw, (tx + 7, ty + 4), label, tag_font, (255, 255, 255, int(255 * alpha)))
+            self._draw_hl(draw, answer_text, tx + chip_w + 10, ty + 1,
+                          answer_font, s["accent"], card.highlight_words, s["title"])
 
         return Image.alpha_composite(pil, layer)
 
@@ -1134,13 +1185,39 @@ class InfoCardRenderer:
         draw  = ImageDraw.Draw(layer)
         ta    = int(255 * alpha)
 
+        title_lines = card.big_title.split("\n")
+        max_w = 0
+        total_h = 0
+        for line in title_lines:
+            lw, lh = get_text_size(line or "A", fonts["big_title"])
+            max_w = max(max_w, lw)
+            total_h += lh + 4
+        label_h = 0
+        label_w = 0
+        if card.label:
+            label_w, label_h = get_text_size(card.label, fonts["label"])
+            total_h += label_h + 8
+            max_w = max(max_w, label_w)
+        desc_h = 0
+        desc_w = 0
+        if card.description:
+            desc_w, desc_h = get_text_size(card.description, fonts["desc"])
+            total_h += desc_h + 12
+            max_w = max(max_w, desc_w)
+
+        panel = [x - 18, y - 14, x + max_w + 26, y + total_h + 10]
+        draw.rounded_rectangle(panel, radius=24, fill=(10, 14, 22, int(138 * alpha)))
+        draw.rounded_rectangle(panel, radius=24, outline=(*s["accent"], int(70 * alpha)), width=1)
+        draw.rectangle([panel[0] + 16, panel[1] + 16, panel[0] + 92, panel[1] + 20],
+                       fill=(*s["accent"], int(190 * alpha)))
+
         if card.label:
             _draw(draw, (x, y), card.label, fonts["label"],
-                  (*s["label"], ta))
+                  ((248, 250, 252, ta)))
             _, lh = get_text_size(card.label, fonts["label"])
             y += lh + 8
 
-        for line in card.big_title.split("\n"):
+        for line in title_lines:
             self._draw_hl(draw, line, x, y, fonts["big_title"],
                           s["title"], card.highlight_words, s["num"])
             _, lh = get_text_size(line or "A", fonts["big_title"])
@@ -1149,7 +1226,7 @@ class InfoCardRenderer:
         if card.description:
             y += 12
             _draw(draw, (x, y), card.description, fonts["desc"],
-                  (*s["sub"], ta))
+                  ((242, 246, 252, ta)))
 
         return Image.alpha_composite(pil, layer)
 

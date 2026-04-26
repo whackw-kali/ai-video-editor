@@ -59,6 +59,10 @@ _IDENTITY_HINTS = [
     "搭档", "巴菲特", "苹果公司", "字节跳动", "中华人民共和国", "军事家", "政治家",
     "诗人", "企业家", "投资大师", "发明家", "缔造者", "领导人",
 ]
+_POINTER_HINTS = [
+    "这里", "这边", "右边", "左边", "上边", "下边", "头顶", "看", "这个", "这个人",
+    "这本书", "这个公司", "这个概念", "就在我手这里", "在我手这里",
+]
 _ANSWER_PREFIX_PATTERNS = [
     r"^(他|她|它)说过要",
     r"^(他|她|它)说过",
@@ -122,6 +126,16 @@ def _find_segment_by_time(subtitle_segments: list[dict], anchor_time: float) -> 
         if seg_start <= anchor_time <= seg_end:
             return seg
     return None
+
+
+def _prefer_mention_time(card, mention_seg: dict | None, mention_time: float, target_norm: str) -> bool:
+    if mention_seg is None:
+        return False
+    seg_text = _normalize_text(mention_seg.get("text", ""))
+    if target_norm and target_norm in seg_text:
+        if getattr(card, "layer", "") == "trigger":
+            return True
+    return False
 
 
 def _normalize_compare_key(text: str) -> str:
@@ -204,6 +218,19 @@ def _extract_answer_from_existing_items(items: list[str]) -> str:
     return ""
 
 
+def _infer_answer_label(text: str, fallback: str = "提示") -> str:
+    raw = (text or "").strip()
+    if any(token in raw for token in ("名言", "格言", "说过", "常说", "经常说")):
+        return "名言"
+    if any(token in raw for token in ("性格", "个性", "特点")):
+        return "性格"
+    if any(token in raw for token in ("理念", "观点", "思维", "主张", "强调", "认为")):
+        return "理念"
+    if any(token in raw for token in ("公司", "平台", "组织", "产品")):
+        return "信息"
+    return fallback
+
+
 def _extract_context_snippet(card, subtitle_segments: list[dict], anchor_time: float) -> str:
     """
     从提及时刻附近提取“这次正在说的具体点”，用于补全人物卡。
@@ -230,10 +257,11 @@ def _extract_context_snippet(card, subtitle_segments: list[dict], anchor_time: f
             continue
         if norm in existing:
             continue
+        score = len(norm) * 0.1
         if _is_question_like(cleaned):
             continue
-
-        score = len(norm) * 0.1
+        if any(token in cleaned for token in _POINTER_HINTS):
+            score += 0.5
         if any(token in cleaned for token in ("说", "名言", "观点", "性格", "特点", "核心", "理念", "意思", "原因")):
             score += 1.0
         if seg_start >= anchor_time:
@@ -270,6 +298,8 @@ def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]
         answer = snippet or fallback_answer
         if answer and (_is_question_like(answer) or _is_generic_context(answer)):
             answer = ""
+        setattr(card, "_answer_text", "")
+        setattr(card, "_answer_label", "")
 
         subtitle = (getattr(card, "subtitle", "") or "").strip()
         identity_items = []
@@ -288,9 +318,14 @@ def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]
             identity_items = identity_items[1:]
             card.subtitle = subtitle
 
+        if answer:
+            label_source = " ".join(raw_items + [snippet, fallback_answer, getattr(card, "title", ""), getattr(card, "trigger_keyword", "")])
+            setattr(card, "_answer_text", answer)
+            setattr(card, "_answer_label", _infer_answer_label(label_source))
+
         dedup = []
         seen = set()
-        for item in ([answer] if answer else []) + identity_items + other_items:
+        for item in identity_items + other_items:
             norm = _normalize_compare_key(item)
             if not item or not norm or norm in seen:
                 continue
@@ -305,6 +340,7 @@ def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]
 
 
 def _resolve_semantic_anchor(
+    card,
     subtitle_segments: list[dict],
     mention_time: float,
     mention_seg: dict | None,
@@ -318,6 +354,8 @@ def _resolve_semantic_anchor(
     """
     semantic_lookahead = 3.2
     if mention_seg is None:
+        return mention_time
+    if _prefer_mention_time(card, mention_seg, mention_time, target_norm):
         return mention_time
 
     mention_end = float(mention_seg.get("end", mention_time))
@@ -476,6 +514,7 @@ def align_trigger_cards(
         target_norm = _normalize_text(best_candidate or "")
         mention_seg = _find_segment_by_time(subtitle_segments, best_time)
         anchor_time = _resolve_semantic_anchor(
+            card,
             subtitle_segments,
             mention_time=best_time,
             mention_seg=mention_seg,

@@ -150,13 +150,13 @@ def run_test():
     assert abs(cards[1].end_time - 46.9) < 1e-6
     assert cards[2].start_time == float("inf")
     assert cards[2].end_time == float("inf")
-    assert abs(cards[3].start_time - 51.13) < 1e-6
-    assert abs(cards[3].end_time - 57.13) < 1e-6
+    assert abs(cards[3].start_time - 50.4) < 1e-6
+    assert abs(cards[3].end_time - 56.4) < 1e-6
     assert cards[4].subtitle == "字节跳动创始人"
-    assert cards[4].items[0] == "延迟满足"
-    assert cards[4].items[1] == "抖音 / TikTok 创始人"
+    assert cards[4].items[0] == "抖音 / TikTok 创始人"
+    assert getattr(cards[4], "_answer_text", "") == "延迟满足"
     assert cards[5].subtitle == "苹果公司联合创始人"
-    assert cards[5].items[0] == "创新与极致追求"
+    assert getattr(cards[5], "_answer_text", "") == "创新与极致追求"
 
     print("✅ 触发卡时间对齐测试通过")
 
