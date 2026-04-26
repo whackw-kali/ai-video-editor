@@ -63,6 +63,10 @@ _POINTER_HINTS = [
     "这里", "这边", "右边", "左边", "上边", "下边", "头顶", "看", "这个", "这个人",
     "这本书", "这个公司", "这个概念", "就在我手这里", "在我手这里",
 ]
+_LEFT_HINTS = ["左边", "左侧", "我左边", "左手边"]
+_RIGHT_HINTS = ["右边", "右侧", "我右边", "右手边"]
+_UP_HINTS = ["上边", "上面", "头顶", "上方"]
+_DOWN_HINTS = ["下边", "下面", "下方"]
 _ANSWER_PREFIX_PATTERNS = [
     r"^(他|她|它)说过要",
     r"^(他|她|它)说过",
@@ -232,6 +236,21 @@ def _infer_answer_label(text: str, fallback: str = "提示") -> str:
     return fallback
 
 
+def _infer_spatial_hint(text: str) -> str:
+    raw = (text or "").strip()
+    if any(token in raw for token in _LEFT_HINTS):
+        return "left"
+    if any(token in raw for token in _RIGHT_HINTS):
+        return "right"
+    if any(token in raw for token in _UP_HINTS):
+        return "top"
+    if any(token in raw for token in _DOWN_HINTS):
+        return "bottom"
+    if any(token in raw for token in ("这里", "这边", "这个", "在我手这里", "就在我手这里")):
+        return "follow_gesture"
+    return ""
+
+
 def _extract_context_snippet(card, subtitle_segments: list[dict], anchor_time: float) -> str:
     """
     从提及时刻附近提取“这次正在说的具体点”，用于补全人物卡。
@@ -274,6 +293,30 @@ def _extract_context_snippet(card, subtitle_segments: list[dict], anchor_time: f
     return _simplify_context_snippet(card, best)
 
 
+def _extract_spatial_hint(card, subtitle_segments: list[dict], anchor_time: float) -> str:
+    window_start = max(0.0, anchor_time - 0.9)
+    window_end = anchor_time + 2.4
+    best_hint = ""
+    best_score = -1.0
+    for seg in subtitle_segments or []:
+        seg_start = float(seg.get("start", 0.0))
+        if seg_start < window_start or seg_start > window_end:
+            continue
+        raw_text = (seg.get("text", "") or "").strip()
+        if not raw_text:
+            continue
+        hint = _infer_spatial_hint(raw_text)
+        if not hint:
+            continue
+        score = 1.0 - abs(seg_start - anchor_time) * 0.12
+        if any(token in raw_text for token in ("这里", "这边", "看")):
+            score += 0.2
+        if score > best_score:
+            best_hint = hint
+            best_score = score
+    return best_hint
+
+
 def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]) -> list:
     """
     给 trigger 卡补一条“当前这次提到的具体内容”。
@@ -300,6 +343,7 @@ def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]
             answer = ""
         setattr(card, "_answer_text", "")
         setattr(card, "_answer_label", "")
+        setattr(card, "_spatial_hint", "")
 
         subtitle = (getattr(card, "subtitle", "") or "").strip()
         identity_items = []
@@ -322,6 +366,9 @@ def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]
             label_source = " ".join(raw_items + [snippet, fallback_answer, getattr(card, "title", ""), getattr(card, "trigger_keyword", "")])
             setattr(card, "_answer_text", answer)
             setattr(card, "_answer_label", _infer_answer_label(label_source))
+        spatial_hint = _extract_spatial_hint(card, subtitle_segments, anchor_time)
+        if spatial_hint:
+            setattr(card, "_spatial_hint", spatial_hint)
 
         dedup = []
         seen = set()

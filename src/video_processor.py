@@ -106,6 +106,12 @@ class VideoProcessor:
         if manual_side and manual_side != "auto":
             return manual_side
 
+        spatial_hint = getattr(card, "_spatial_hint", "")
+        if spatial_hint in ("left", "right"):
+            return spatial_hint
+        if spatial_hint == "follow_gesture" and gesture_side:
+            return gesture_side
+
         if gesture_side:
             return gesture_side
 
@@ -331,6 +337,14 @@ class VideoProcessor:
 
         gesture_side = gesture_tracker.get_gesture_side()
         if not gesture_side:
+            return
+
+        spatial_hint = getattr(card, "_spatial_hint", "")
+        if spatial_hint in ("left", "right"):
+            card_sides[id(card)] = spatial_hint
+            card_side_sources[id(card)] = "spatial"
+            return
+        if spatial_hint not in ("", "follow_gesture"):
             return
 
         card_sides[id(card)] = gesture_side

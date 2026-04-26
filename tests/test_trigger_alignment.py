@@ -88,6 +88,18 @@ def run_test():
                 {"word": "这里", "start": 51.58, "end": 51.9},
             ],
         },
+        {
+            "start": 60.0,
+            "end": 60.8,
+            "text": "右边这个是字节跳动",
+            "words": [
+                {"word": "右边", "start": 60.0, "end": 60.24},
+                {"word": "这个", "start": 60.24, "end": 60.46},
+                {"word": "是", "start": 60.46, "end": 60.56},
+                {"word": "字节", "start": 60.56, "end": 60.68},
+                {"word": "跳动", "start": 60.68, "end": 60.8},
+            ],
+        },
     ]
 
     cards = [
@@ -148,6 +160,14 @@ def run_test():
             start_time=10.0,
             end_time=16.0,
         ),
+        InfoCard(
+            title="字节跳动",
+            trigger_keyword="字节跳动",
+            style="highlight",
+            layer="trigger",
+            start_time=58.0,
+            end_time=64.0,
+        ),
     ]
 
     align_trigger_cards(cards, subtitle_segments)
@@ -168,6 +188,8 @@ def run_test():
     assert getattr(cards[5], "_answer_text", "") == "创新与极致追求"
     assert getattr(cards[6], "_answer_text", "") == "内容平台"
     assert cards[6].items[0] == "中国互联网公司"
+    assert cards[7].start_time == 60.68
+    assert getattr(cards[7], "_spatial_hint", "") == "right"
 
     print("✅ 触发卡时间对齐测试通过")
 
