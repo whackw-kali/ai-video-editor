@@ -44,7 +44,7 @@ from src.subtitle.whisper_transcriber import (
 from src.infocard.card_data import InfoCard, TitleCard
 from src.infocard.card_config_loader import load_cards_from_file
 from src.video_processor import VideoProcessor
-from src.ai_generator.trigger_time_aligner import align_trigger_cards
+from src.ai_generator.trigger_time_aligner import align_trigger_cards, enrich_trigger_cards_with_context
 from src.utils.style_presets import apply_style_preset
 from src.utils.template_matcher import auto_match_templates
 
@@ -196,6 +196,7 @@ def main():
                 terms.append(getattr(card, "title", "") or "")
         subtitle_segments = correct_subtitles_with_terms(subtitle_segments, terms)
         align_trigger_cards(cards, subtitle_segments)
+        enrich_trigger_cards_with_context(cards, subtitle_segments)
 
     # ── 触发引擎 ──────────────────────────────────────────────────────
     if args.use_triggers and subtitle_segments and cards:

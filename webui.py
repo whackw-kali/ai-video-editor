@@ -41,7 +41,7 @@ from src.utils.config_loader import load_config
 from src.infocard.card_config_loader import load_cards_from_file, load_cards_from_json_str
 from src.subtitle.whisper_transcriber import load_subtitles_from_srt, correct_subtitles_with_terms
 from src.video_processor import VideoProcessor
-from src.ai_generator.trigger_time_aligner import align_trigger_cards
+from src.ai_generator.trigger_time_aligner import align_trigger_cards, enrich_trigger_cards_with_context
 from src.utils.style_presets import apply_style_preset
 from src.utils.template_matcher import auto_match_templates
 
@@ -196,6 +196,7 @@ def ai_generate_cards(
                 pass  # 额外指令精调失败，保留自动生成结果
 
         align_trigger_cards(cards, subtitle_segments)
+        enrich_trigger_cards_with_context(cards, subtitle_segments)
 
         data = yaml.safe_load(yaml_text)
         raw_cards = data.get("cards", [])
@@ -427,6 +428,7 @@ def auto_process_video(
             _collect_term_candidates(cards, keywords),
         )
         align_trigger_cards(cards, subtitle_segments)
+        enrich_trigger_cards_with_context(cards, subtitle_segments)
     except Exception as e:
         import traceback
         return None, f"❌ AI 生成信息卡失败:\n{traceback.format_exc()}"
@@ -603,6 +605,7 @@ def auto_rerender_video(
         keywords = cached_data.get("highlight_keywords", [])
         cards, _ = load_cards_from_json_str(json.dumps(cached_data, ensure_ascii=False))
         align_trigger_cards(cards, subtitle_segments)
+        enrich_trigger_cards_with_context(cards, subtitle_segments)
     except Exception as e:
         import traceback
         return None, f"❌ 卡片缓存解析失败:\n{traceback.format_exc()}", gr.update(), gr.update(), _EMPTY_RESULT_HTML
@@ -806,6 +809,7 @@ def process_video(
                 _collect_term_candidates(cards, keywords),
             )
             align_trigger_cards(cards, subtitle_segments)
+            enrich_trigger_cards_with_context(cards, subtitle_segments)
     except Exception as e:
         return None, f"❌ 信息卡 JSON 解析失败: {e}"
 

@@ -125,11 +125,19 @@ def run_test():
             trigger_keyword="张一鸣",
             trigger_aliases=["一张一名"],
             template="person_card",
-            subtitle="字节跳动创始人",
-            items=["抖音 / TikTok 创始人"],
+            items=["字节跳动创始人", "抖音 / TikTok 创始人"],
             layer="trigger",
             start_time=25.0,
             end_time=31.0,
+        ),
+        InfoCard(
+            title="史蒂夫·乔布斯",
+            trigger_keyword="乔布斯",
+            template="person_card",
+            items=["本次视频展示其理念：创新与极致追求", "苹果公司联合创始人"],
+            layer="trigger",
+            start_time=48.0,
+            end_time=54.0,
         ),
     ]
 
@@ -144,8 +152,11 @@ def run_test():
     assert cards[2].end_time == float("inf")
     assert abs(cards[3].start_time - 51.13) < 1e-6
     assert abs(cards[3].end_time - 57.13) < 1e-6
+    assert cards[4].subtitle == "字节跳动创始人"
     assert cards[4].items[0] == "延迟满足"
     assert cards[4].items[1] == "抖音 / TikTok 创始人"
+    assert cards[5].subtitle == "苹果公司联合创始人"
+    assert cards[5].items[0] == "创新与极致追求"
 
     print("✅ 触发卡时间对齐测试通过")
 

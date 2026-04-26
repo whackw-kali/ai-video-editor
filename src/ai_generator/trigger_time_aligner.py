@@ -50,6 +50,15 @@ _QUESTION_HINTS = [
     "什么", "为什么", "怎么", "怎样", "如何", "谁", "吗", "呢", "哪句", "哪一句",
     "是什么", "说什么", "性格是什么", "名言是什么", "观点是什么", "是什么意思",
 ]
+_GENERIC_CONTEXT_HINTS = [
+    "哪些话", "什么话", "什么理念", "什么名言", "什么观点", "什么性格",
+    "的理念", "的名言", "的言论", "的个性", "的性格", "的观点", "的思维",
+]
+_IDENTITY_HINTS = [
+    "创始人", "联合创始人", "ceo", "董事长", "副董事长", "总裁", "创办者", "创办人",
+    "搭档", "巴菲特", "苹果公司", "字节跳动", "中华人民共和国", "军事家", "政治家",
+    "诗人", "企业家", "投资大师", "发明家", "缔造者", "领导人",
+]
 _ANSWER_PREFIX_PATTERNS = [
     r"^(他|她|它)说过要",
     r"^(他|她|它)说过",
@@ -138,6 +147,20 @@ def _is_question_like(text: str) -> bool:
     return any(token in stripped for token in _QUESTION_HINTS)
 
 
+def _looks_like_identity(text: str) -> bool:
+    lowered = (text or "").strip().lower()
+    return any(token in lowered for token in _IDENTITY_HINTS)
+
+
+def _is_generic_context(text: str) -> bool:
+    stripped = (text or "").strip()
+    if not stripped:
+        return True
+    if stripped.startswith("的") and len(stripped) <= 6:
+        return True
+    return any(token in stripped for token in _GENERIC_CONTEXT_HINTS)
+
+
 def _simplify_context_snippet(card, text: str) -> str:
     snippet = (text or "").strip()
     if not snippet:
@@ -154,6 +177,31 @@ def _simplify_context_snippet(card, text: str) -> str:
     snippet = re.sub(r"[，。、“”‘’：:；;,.!?？！\-—~]+$", "", snippet).strip()
     snippet = re.sub(r"\s+", " ", snippet).strip()
     return snippet
+
+
+def _normalize_existing_context_item(text: str) -> str:
+    item = (text or "").strip()
+    if not item:
+        return ""
+    item = re.sub(r"^本次视频(?:展示|强调|提到)?其(?:名言|理念|言论|个性|性格|观点|思维)[：:]\s*", "", item).strip()
+    item = re.sub(r"^本次视频(?:展示|强调|提到)[：:]\s*", "", item).strip()
+    item = re.sub(r"^(他说过|她说过|他强调|她强调|他说|她说)[：:]\s*", "", item).strip()
+    item = re.sub(r"[，。、“”‘’：:；;,.!?？！\-—~]+$", "", item).strip()
+    item = re.sub(r"\s+", " ", item).strip()
+    return item
+
+
+def _extract_answer_from_existing_items(items: list[str]) -> str:
+    for raw in items or []:
+        item = _normalize_existing_context_item(raw)
+        if not item:
+            continue
+        if _looks_like_identity(item):
+            continue
+        if _is_question_like(item) or _is_generic_context(item):
+            continue
+        return item
+    return ""
 
 
 def _extract_context_snippet(card, subtitle_segments: list[dict], anchor_time: float) -> str:
@@ -214,20 +262,44 @@ def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]
         if not math.isfinite(anchor_time):
             continue
 
+        raw_items = [str(item).strip() for item in (getattr(card, "items", []) or []) if str(item).strip()]
         snippet = _extract_context_snippet(card, subtitle_segments, anchor_time)
-        if not snippet:
-            continue
+        if snippet and (_looks_like_identity(snippet) or _is_generic_context(snippet)):
+            snippet = ""
+        fallback_answer = _extract_answer_from_existing_items(raw_items)
+        answer = snippet or fallback_answer
+        if answer and (_is_question_like(answer) or _is_generic_context(answer)):
+            answer = ""
 
-        existing_norms = {
-            _normalize_compare_key(getattr(card, "subtitle", "")),
-            _normalize_compare_key(getattr(card, "title", "")),
-        }
-        existing_norms.update(_normalize_compare_key(item) for item in (getattr(card, "items", []) or []))
-        snippet_norm = _normalize_compare_key(snippet)
-        if snippet_norm in existing_norms:
-            continue
+        subtitle = (getattr(card, "subtitle", "") or "").strip()
+        identity_items = []
+        other_items = []
+        for raw in raw_items:
+            normalized = _normalize_existing_context_item(raw)
+            if not normalized:
+                continue
+            if _looks_like_identity(normalized):
+                identity_items.append(normalized)
+            elif not _is_question_like(normalized) and not _is_generic_context(normalized):
+                other_items.append(normalized)
 
-        card.items = [snippet] + list(card.items or [])
+        if not subtitle and identity_items:
+            subtitle = identity_items[0]
+            identity_items = identity_items[1:]
+            card.subtitle = subtitle
+
+        dedup = []
+        seen = set()
+        for item in ([answer] if answer else []) + identity_items + other_items:
+            norm = _normalize_compare_key(item)
+            if not item or not norm or norm in seen:
+                continue
+            if subtitle and norm == _normalize_compare_key(subtitle):
+                continue
+            seen.add(norm)
+            dedup.append(item)
+        if dedup:
+            card.items = dedup[:3]
 
     return cards
 
