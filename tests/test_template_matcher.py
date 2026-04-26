@@ -1,0 +1,39 @@
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT))
+
+from src.infocard.card_data import InfoCard
+from src.utils.style_presets import load_style_presets
+from src.utils.template_matcher import auto_match_templates, choose_template_for_card
+
+
+def run_test():
+    cards = [
+        InfoCard(title="季度营收", style="stats", layer="trigger", items=["3.2亿", "同比增长 40%"]),
+        InfoCard(title="张一鸣", style="highlight", layer="trigger", items=["字节跳动创始人"]),
+        InfoCard(title="三步拆解", style="steps", layer="structure", items=["先定位", "再切分", "最后收尾"]),
+        InfoCard(title="核心观点", style="quote", layer="trigger", subtitle="乔布斯"),
+    ]
+
+    matched = auto_match_templates(cards)
+    assert matched[0].template == "stats_bold"
+    assert matched[1].template == "tech_glass"
+    assert matched[2].template == "knowledge_board"
+    assert matched[3].template == "quote_editorial"
+
+    presets = load_style_presets()
+    business = presets["business"]
+    business_card = InfoCard(title="经营策略", style="list", layer="structure", theme="default")
+    assert choose_template_for_card(business_card, business) == "business_dark"
+
+    tech = presets["tech"]
+    tech_card = InfoCard(title="用户增长", style="stats", layer="trigger", theme="default", items=["250万"])
+    assert choose_template_for_card(tech_card, tech) == "stats_bold"
+
+    print("✅ 自动模板匹配测试通过")
+
+
+if __name__ == "__main__":
+    run_test()

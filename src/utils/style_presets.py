@@ -13,6 +13,7 @@ import yaml
 
 from src.infocard.card_data import InfoCard, TitleCard
 from src.utils.config_loader import deep_merge
+from src.utils.template_matcher import auto_match_templates
 
 
 STYLE_PRESET_DIR = (
@@ -50,6 +51,7 @@ def apply_style_preset(
 
     merged_config = deep_merge(deepcopy(config), preset.get("config_overrides", {}))
     styled_cards = _apply_style_to_cards(cards, preset) if cards else cards
+    styled_cards = auto_match_templates(styled_cards, style_preset=preset)
     return merged_config, styled_cards, preset
 
 

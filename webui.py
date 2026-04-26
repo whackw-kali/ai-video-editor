@@ -19,6 +19,7 @@ from src.subtitle.whisper_transcriber import load_subtitles_from_srt, correct_su
 from src.video_processor import VideoProcessor
 from src.ai_generator.trigger_time_aligner import align_trigger_cards
 from src.utils.style_presets import apply_style_preset
+from src.utils.template_matcher import auto_match_templates
 
 OUTPUT_DIR = Path(__file__).parent / "output"
 OUTPUT_DIR.mkdir(exist_ok=True)
@@ -320,6 +321,8 @@ def auto_process_video(
         trigger_report = f"\n⚠️ 触发引擎异常（已跳过）: {e}"
 
     config, cards, preset = apply_style_preset(config, cards, style_preset)
+    if style_preset == "auto":
+        cards = auto_match_templates(cards)
     applied_style = preset.get("name") if preset else "auto"
 
     progress(0.42, desc=f"🎴 已生成 {len(cards)} 张信息卡（{theme} 主题 / {applied_style} 风格），开始渲染...")
@@ -528,6 +531,8 @@ def process_video(
             trigger_report = f"\n⚠️ 触发引擎异常（已跳过）: {e}"
 
     config, cards, preset = apply_style_preset(config, cards, style_preset)
+    if style_preset == "auto":
+        cards = auto_match_templates(cards)
     applied_style = preset.get("name") if preset else "auto"
 
     progress(0.30, desc="开始处理视频帧...")

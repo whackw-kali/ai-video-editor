@@ -28,6 +28,7 @@ from src.infocard.card_config_loader import load_cards_from_file
 from src.video_processor import VideoProcessor
 from src.ai_generator.trigger_time_aligner import align_trigger_cards
 from src.utils.style_presets import apply_style_preset
+from src.utils.template_matcher import auto_match_templates
 
 
 def build_demo_cards() -> list:
@@ -188,6 +189,8 @@ def main():
             cards = engine.apply_triggers(events, cards, subtitle_segments)
 
     config, cards, _ = apply_style_preset(config, cards, args.style_preset)
+    if args.style_preset == "auto":
+        cards = auto_match_templates(cards)
 
     # ── 处理视频 ──────────────────────────────────────────────────────
     processor = VideoProcessor(config)
