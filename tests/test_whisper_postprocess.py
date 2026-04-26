@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.subtitle.whisper_transcriber import _merge_short_segments, _get_cache_path
+from src.subtitle.whisper_transcriber import _merge_short_segments, _get_cache_path, load_known_terms, correct_subtitles_with_terms
 
 
 def run_test():
@@ -48,9 +48,28 @@ def run_test():
     )
     assert cache_path.name.endswith("wt1_ms1_600_180.json")
 
+    terms = load_known_terms(str(ROOT / "assets" / "dictionaries" / "known_terms.yaml"))
+    assert "张一鸣" in terms
+    assert "DeepSeek" in terms
+
+    corrected = correct_subtitles_with_terms(
+        [{
+            "start": 0.0,
+            "end": 1.0,
+            "text": "Deep Seak 发布新模型",
+            "words": [
+                {"word": "Deep", "start": 0.0, "end": 0.2},
+                {"word": "Seak", "start": 0.2, "end": 0.4},
+                {"word": "发布", "start": 0.4, "end": 0.6},
+                {"word": "新模型", "start": 0.6, "end": 1.0},
+            ],
+        }],
+        terms,
+    )
+    assert corrected[0]["text"].startswith("DeepSeek")
+
     print("✅ Whisper 后处理测试通过")
 
 
 if __name__ == "__main__":
     run_test()
-

@@ -112,3 +112,5 @@ whisper:
   merge_short_segments: true      # 自动合并过短字幕碎段，减少一句话被切得过碎
   min_segment_duration: 0.6       # 低于该时长的字幕段优先尝试合并（秒）
   max_merge_gap: 0.18             # 相邻碎段之间最大允许停顿，超过则不合并（秒）
+  known_terms_enabled: true       # 启用内置高价值实体词典，增强人名/品牌/术语纠错
+  known_terms_dict: "assets/dictionaries/known_terms.yaml"

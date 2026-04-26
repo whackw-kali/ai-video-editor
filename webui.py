@@ -39,7 +39,7 @@ except ModuleNotFoundError:
 
 from src.utils.config_loader import load_config
 from src.infocard.card_config_loader import load_cards_from_file, load_cards_from_json_str
-from src.subtitle.whisper_transcriber import load_subtitles_from_srt, correct_subtitles_with_terms
+from src.subtitle.whisper_transcriber import load_subtitles_from_srt, correct_subtitles_with_terms, load_known_terms
 from src.video_processor import VideoProcessor
 from src.ai_generator.trigger_time_aligner import align_trigger_cards, enrich_trigger_cards_with_context
 from src.utils.style_presets import apply_style_preset
@@ -190,7 +190,7 @@ def ai_generate_cards(
         )
         subtitle_segments = correct_subtitles_with_terms(
             subtitle_segments,
-            _collect_term_candidates(cards, keywords),
+            _collect_term_candidates_with_dictionary(config, cards, keywords),
         )
 
         # 附加用户额外指令时，再做一次精调
@@ -401,6 +401,14 @@ def _collect_term_candidates(cards, keywords):
     return terms
 
 
+def _collect_term_candidates_with_dictionary(config: dict, cards, keywords):
+    terms = _collect_term_candidates(cards, keywords)
+    whisper_cfg = (config or {}).get("whisper", {})
+    if whisper_cfg.get("known_terms_enabled", True):
+        terms.extend(load_known_terms(whisper_cfg.get("known_terms_dict")))
+    return terms
+
+
 def _build_auto_generation_direction(
     style_preset: str,
     card_density: str,
@@ -516,7 +524,7 @@ def auto_process_video(
         )
         subtitle_segments = correct_subtitles_with_terms(
             subtitle_segments,
-            _collect_term_candidates(cards, keywords),
+            _collect_term_candidates_with_dictionary(config, cards, keywords),
         )
         align_trigger_cards(cards, subtitle_segments)
         enrich_trigger_cards_with_context(cards, subtitle_segments)
@@ -895,7 +903,7 @@ def process_video(
             cards, keywords = load_cards_from_json_str(cards_json)
             subtitle_segments = correct_subtitles_with_terms(
                 subtitle_segments,
-                _collect_term_candidates(cards, keywords),
+                _collect_term_candidates_with_dictionary(config, cards, keywords),
             )
             align_trigger_cards(cards, subtitle_segments)
             enrich_trigger_cards_with_context(cards, subtitle_segments)

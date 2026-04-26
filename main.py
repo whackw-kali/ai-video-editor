@@ -40,6 +40,7 @@ from src.subtitle.whisper_transcriber import (
     load_subtitles_from_srt,
     export_srt,
     correct_subtitles_with_terms,
+    load_known_terms,
 )
 from src.infocard.card_data import InfoCard, TitleCard
 from src.infocard.card_config_loader import load_cards_from_file
@@ -193,6 +194,9 @@ def main():
 
     if subtitle_segments and cards:
         terms = list(extra_keywords)
+        whisper_cfg = config.get("whisper", {})
+        if whisper_cfg.get("known_terms_enabled", True):
+            terms.extend(load_known_terms(whisper_cfg.get("known_terms_dict")))
         for card in cards:
             if isinstance(card, InfoCard):
                 terms.extend(getattr(card, "highlight_words", []) or [])

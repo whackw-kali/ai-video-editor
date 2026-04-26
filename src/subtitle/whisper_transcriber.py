@@ -20,6 +20,7 @@ import re
 from pathlib import Path
 from typing import Optional
 from difflib import SequenceMatcher
+import yaml
 
 
 def transcribe_video(
@@ -328,6 +329,37 @@ def correct_subtitles_with_terms(
     return corrected
 
 
+def load_known_terms(dictionary_path: str | None) -> list[str]:
+    """加载 YAML / TXT 实体词典。"""
+    if not dictionary_path:
+        return []
+
+    path = Path(dictionary_path)
+    if not path.exists():
+        return []
+
+    try:
+        if path.suffix.lower() in {".yaml", ".yml"}:
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            terms: list[str] = []
+            if isinstance(data, dict):
+                for value in data.values():
+                    if isinstance(value, list):
+                        terms.extend(str(item).strip() for item in value if str(item).strip())
+            elif isinstance(data, list):
+                terms.extend(str(item).strip() for item in data if str(item).strip())
+            return _dedupe_terms(terms)
+
+        return _dedupe_terms([
+            line.strip()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ])
+    except Exception as e:
+        print(f"[Whisper] 词典加载失败（{path}）：{e}")
+        return []
+
+
 # ── SRT 加载（不含词级，兼容旧格式）─────────────────────────────────────
 
 def load_subtitles_from_srt(srt_path: str) -> list[dict]:
@@ -461,6 +493,19 @@ def _norm_term(text: str) -> str:
     text = (text or "").strip().lower()
     text = text.replace(" ", "")
     return text
+
+
+def _dedupe_terms(terms: list[str]) -> list[str]:
+    seen = set()
+    unique = []
+    for term in terms:
+        cleaned = (term or "").strip()
+        norm = _norm_term(cleaned)
+        if len(norm) < 2 or norm in seen:
+            continue
+        seen.add(norm)
+        unique.append(cleaned)
+    return unique
 
 
 def _best_term_window(words: list[dict], text: str, norm_term: str):
