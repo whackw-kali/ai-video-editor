@@ -86,6 +86,9 @@
 - [x] 五套风格专属模板与动效：tech_hud / business_brief / knowledge_slate / emotional_glow / podcast_note + 对应专属动效已接入
 - [x] 自动风格推荐：`auto` 会根据字幕语义 + 视频背景亮度/色温/饱和度推荐最合适的风格
 - [x] 背景自适应配色：会根据视频背景主色与亮度自动调整字幕高亮色、upcoming 色、字幕底条透明度与卡片强调色
+- [x] 自动风格推荐校准：知识型“思想 / 名言 / 理念 / 人物”视频不再被口语开场词轻易误判成 `podcast`
+- [x] 背景自适应扩展到卡片层：亮背景下自动加深卡片面板并提亮正文层级，减少右侧亮底场景的灰化问题
+- [x] 青春/播客风标题卡中文回退修复：避免 `rounded` 字体候选顺序导致中文标题渲染成横条占位符
 - [x] scan_highlight 中文分词优化：按字/词切分代替空格切分，使扫光在中文中自然
 - [x] 卡片时间线预览：结果页展示卡片在视频时间轴上的分布（HTML/SVG 可视化）
 - [x] Whisper 转录优化：词级时间戳（word_timestamps=True 默认开启），trigger_time_aligner 通过 _build_word_windows() 精确定位词级提及时刻

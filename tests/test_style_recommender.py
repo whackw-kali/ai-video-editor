@@ -26,6 +26,13 @@ def run_test():
     assert style2 == "business"
     assert top3b[0]["style"] == "business"
 
+    style3, _, top3c = recommend_style_preset(
+        [{"text": "今天我们分享一个文章 芒格 张一鸣 乔布斯 的 思维 名言 和 理念"}],
+        {"brightness": 128.0, "warmth": 0.04, "saturation": 0.12, "dominant_color": (185, 176, 164)},
+    )
+    assert style3 == "knowledge"
+    assert top3c[0]["style"] == "knowledge"
+
     config = {
         "subtitle": {
             "highlight_color": [92, 138, 204],
@@ -41,6 +48,7 @@ def run_test():
     )
     assert adapted["subtitle"]["bg_alpha"] >= 0.92
     assert adapted["adaptive_brand_color"] == list(accent)
+    assert "adaptive_palette" in adapted
     assert tuple(adapted["subtitle"]["highlight_color"]) != (92, 138, 204)
 
     print("✅ 风格推荐与背景自适应测试通过")
@@ -48,4 +56,3 @@ def run_test():
 
 if __name__ == "__main__":
     run_test()
-

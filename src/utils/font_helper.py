@@ -73,10 +73,10 @@ CJK_FONT_FAMILIES = {
         "C:/Windows/Fonts/simsun.ttc",
     ],
     "rounded": [
-        "/System/Library/Fonts/SFNSRounded.ttf",
         "/System/Library/Fonts/PingFang.ttc",
         "/System/Library/Fonts/ヒラギノ丸ゴ ProN W4.ttc",
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/System/Library/Fonts/SFNSRounded.ttf",
     ],
     "mono": [
         "/System/Library/Fonts/Monaco.ttf",

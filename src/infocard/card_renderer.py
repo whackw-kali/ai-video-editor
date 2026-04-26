@@ -113,8 +113,10 @@ class InfoCardRenderer:
     def __init__(self, config: dict, video_width: int, video_height: int):
         self.w = video_width
         self.h = video_height
+        self.config = config
         c = config.get("infocard", {})
         t = config.get("title_card", {})
+        self.adaptive_palette = config.get("adaptive_palette", {}) or {}
 
         self.card_w     = int(self.w * c.get("width_ratio", 0.36))
         self.margin     = c.get("margin", 28)
@@ -158,6 +160,17 @@ class InfoCardRenderer:
 
     def _style(self, theme: str) -> dict:
         s = dict(THEME_STYLES.get(theme, THEME_STYLES["default"]))
+        if self.adaptive_palette:
+            bg_deepen = float(self.adaptive_palette.get("bg_deepen", 0.0))
+            text_lift = float(self.adaptive_palette.get("text_lift", 0.0))
+            sub_lift = float(self.adaptive_palette.get("sub_lift", 0.0))
+            if bg_deepen > 0:
+                s["bg"] = self._blend_color(s["bg"], (6, 10, 16), bg_deepen)
+            if text_lift > 0:
+                s["title"] = self._blend_color(s["title"], (255, 255, 255), text_lift)
+                s["item"] = self._blend_color(s["item"], (248, 250, 252), text_lift + 0.05)
+            if sub_lift > 0:
+                s["sub"] = self._blend_color(s["sub"], (236, 241, 247), sub_lift)
         if self.brand_color:
             for key in ("border", "label", "num", "dot", "accent"):
                 s[key] = self.brand_color

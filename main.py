@@ -174,7 +174,7 @@ def main():
     print(f"[Main] 字幕段数: {len(subtitle_segments)}")
     background_profile = analyze_video_background(args.input)
     if args.style_preset == "auto":
-        effective_style_preset, style_reason = recommend_style_preset(
+        effective_style_preset, style_reason, _ = recommend_style_preset(
             subtitle_segments,
             background_profile=background_profile,
         )

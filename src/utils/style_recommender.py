@@ -12,8 +12,8 @@ import numpy as np
 
 STYLE_KEYWORDS = {
     "tech": ["ai", "gpt", "模型", "算法", "芯片", "deepseek", "产品", "科技", "字节跳动"],
-    "business": ["商业", "公司", "增长", "战略", "市场", "投资", "管理", "利润", "品牌"],
-    "knowledge": ["方法", "步骤", "教程", "原理", "定义", "怎么", "为什么", "知识", "理解"],
+    "business": ["商业", "公司", "增长", "战略", "市场", "投资", "管理", "利润", "品牌", "创始人", "联合创始人"],
+    "knowledge": ["方法", "步骤", "教程", "原理", "定义", "怎么", "为什么", "知识", "理解", "思维", "理念", "名言", "人物", "文章", "启示"],
     "emotional": ["情绪", "人生", "痛苦", "热爱", "孤独", "关系", "焦虑", "遗憾", "勇气"],
     "podcast": ["今天", "分享", "聊聊", "我们来", "朋友们", "播客", "这期", "故事", "观点"],
 }
@@ -102,7 +102,11 @@ def recommend_style_preset(
     if "第一" in full_text or "步骤" in full_text:
         scores["knowledge"] += 0.7
     if "今天" in full_text or "分享" in full_text or "聊" in full_text:
-        scores["podcast"] += 0.5
+        scores["podcast"] += 0.18
+    if any(token in full_text for token in ["名言", "理念", "思维", "文章", "人物", "毛泽东", "乔布斯", "张一鸣", "芒格"]):
+        scores["knowledge"] += 0.9
+    if sum(1 for token in ["毛泽东", "乔布斯", "张一鸣", "芒格", "查理"] if token in full_text) >= 2:
+        scores["knowledge"] += 0.5
 
     bg = background_profile or _fallback_profile()
     brightness = float(bg.get("brightness", 110.0))
@@ -170,13 +174,31 @@ def apply_background_adaptive_style(config: dict, style_name: str, background_pr
     if brightness > 175:
         subtitle_cfg["bg_color"] = [8, 12, 18]
         subtitle_cfg["bg_alpha"] = max(float(subtitle_cfg.get("bg_alpha", 0.84)), 0.92)
-        infocard_cfg["bg_alpha"] = max(float(infocard_cfg.get("bg_alpha", 0.88)), 0.90)
+        infocard_cfg["bg_alpha"] = max(float(infocard_cfg.get("bg_alpha", 0.88)), 0.93)
     elif brightness < 80:
         subtitle_cfg["bg_color"] = [16, 20, 28]
         subtitle_cfg["bg_alpha"] = max(float(subtitle_cfg.get("bg_alpha", 0.80)), 0.80)
         infocard_cfg["bg_alpha"] = min(max(float(infocard_cfg.get("bg_alpha", 0.82)), 0.78), 0.86)
     else:
         subtitle_cfg["bg_alpha"] = max(float(subtitle_cfg.get("bg_alpha", 0.84)), 0.84)
+
+    bg_deepen = 0.0
+    text_lift = 0.0
+    sub_lift = 0.0
+    if brightness > 150:
+        bg_deepen = min(0.28, (brightness - 150.0) / 220.0)
+        text_lift = min(0.22, (brightness - 145.0) / 260.0)
+        sub_lift = min(0.26, (brightness - 145.0) / 220.0)
+    elif brightness < 85:
+        bg_deepen = 0.06
+        text_lift = 0.05
+        sub_lift = 0.04
+
+    result["adaptive_palette"] = {
+        "bg_deepen": round(bg_deepen, 3),
+        "text_lift": round(text_lift, 3),
+        "sub_lift": round(sub_lift, 3),
+    }
 
     result["adaptive_brand_color"] = list(accent)
     return result, accent
