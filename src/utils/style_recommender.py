@@ -1,0 +1,188 @@
+"""
+自动风格推荐 + 背景自适应
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+from typing import Optional
+
+import cv2
+import numpy as np
+
+
+STYLE_KEYWORDS = {
+    "tech": ["ai", "gpt", "模型", "算法", "芯片", "deepseek", "产品", "科技", "字节跳动"],
+    "business": ["商业", "公司", "增长", "战略", "市场", "投资", "管理", "利润", "品牌"],
+    "knowledge": ["方法", "步骤", "教程", "原理", "定义", "怎么", "为什么", "知识", "理解"],
+    "emotional": ["情绪", "人生", "痛苦", "热爱", "孤独", "关系", "焦虑", "遗憾", "勇气"],
+    "podcast": ["今天", "分享", "聊聊", "我们来", "朋友们", "播客", "这期", "故事", "观点"],
+}
+
+CONTRAST_PALETTES = {
+    "tech": [(76, 170, 255), (0, 214, 255), (112, 234, 255)],
+    "business": [(200, 165, 60), (92, 138, 204), (42, 125, 255), (255, 221, 132)],
+    "knowledge": [(86, 196, 136), (118, 214, 160), (48, 170, 118)],
+    "emotional": [(224, 116, 124), (245, 144, 155), (255, 174, 184)],
+    "podcast": [(92, 183, 232), (255, 154, 92), (244, 201, 111)],
+}
+
+
+def analyze_video_background(video_path: str, sample_frames: int = 8) -> dict:
+    cap = cv2.VideoCapture(video_path)
+    if not cap.isOpened():
+        return _fallback_profile()
+
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    sample_indices = []
+    if total_frames > 0:
+        for idx in range(sample_frames):
+            sample_indices.append(int((idx + 1) * total_frames / (sample_frames + 1)))
+
+    colors = []
+    try:
+        for frame_idx in sample_indices or [0]:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, frame_idx)
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                continue
+            small = cv2.resize(frame, (48, 27), interpolation=cv2.INTER_AREA)
+            rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
+            colors.append(rgb.reshape(-1, 3).mean(axis=0))
+    finally:
+        cap.release()
+
+    if not colors:
+        return _fallback_profile()
+
+    dominant = np.mean(colors, axis=0)
+    r, g, b = dominant.tolist()
+    brightness = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    warmth = (r - b) / 255.0
+    max_c, min_c = max(r, g, b), min(r, g, b)
+    saturation = 0.0 if max_c <= 0 else (max_c - min_c) / max_c
+
+    return {
+        "dominant_color": tuple(int(round(v)) for v in dominant.tolist()),
+        "brightness": float(brightness),
+        "warmth": float(warmth),
+        "saturation": float(saturation),
+    }
+
+
+def recommend_style_preset(subtitle_segments: list[dict], background_profile: Optional[dict] = None) -> tuple[str, str]:
+    full_text = " ".join((seg.get("text") or "") for seg in (subtitle_segments or [])).lower()
+    scores = {name: 0.0 for name in STYLE_KEYWORDS}
+
+    for style, keywords in STYLE_KEYWORDS.items():
+        for kw in keywords:
+            if kw.lower() in full_text:
+                scores[style] += 1.0
+
+    if "第一" in full_text or "步骤" in full_text:
+        scores["knowledge"] += 0.7
+    if "今天" in full_text or "分享" in full_text or "聊" in full_text:
+        scores["podcast"] += 0.5
+
+    bg = background_profile or _fallback_profile()
+    brightness = float(bg.get("brightness", 110.0))
+    warmth = float(bg.get("warmth", 0.0))
+    saturation = float(bg.get("saturation", 0.22))
+
+    if brightness > 170:
+        scores["business"] += 0.25
+        scores["knowledge"] += 0.2
+    elif brightness < 85:
+        scores["tech"] += 0.25
+        scores["emotional"] += 0.15
+
+    if warmth > 0.15:
+        scores["business"] += 0.12
+        scores["emotional"] += 0.10
+    elif warmth < -0.15:
+        scores["tech"] += 0.16
+
+    if saturation < 0.18:
+        scores["podcast"] += 0.18
+
+    ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+    style, score = ranked[0]
+    if score <= 0.2:
+        style = "podcast" if brightness < 150 else "business"
+
+    reason = f"内容更贴近 {style}，背景亮度 {brightness:.0f}，色温{'偏暖' if warmth > 0.1 else '偏冷' if warmth < -0.1 else '中性'}"
+    return style, reason
+
+
+def apply_background_adaptive_style(config: dict, style_name: str, background_profile: Optional[dict]) -> tuple[dict, tuple[int, int, int]]:
+    result = deepcopy(config)
+    subtitle_cfg = result.setdefault("subtitle", {})
+    infocard_cfg = result.setdefault("infocard", {})
+
+    bg = background_profile or _fallback_profile()
+    dominant = tuple(bg.get("dominant_color", (34, 42, 56)))
+    brightness = float(bg.get("brightness", 110.0))
+
+    highlight = _parse_rgb(subtitle_cfg.get("highlight_color"), CONTRAST_PALETTES.get(style_name, CONTRAST_PALETTES["podcast"])[0])
+    accent = _ensure_contrast(highlight, dominant, style_name)
+    upcoming = _mix(accent, (188, 194, 204), 0.62)
+
+    subtitle_cfg["highlight_color"] = list(accent)
+    subtitle_cfg["upcoming_color"] = list(upcoming)
+
+    if brightness > 175:
+        subtitle_cfg["bg_color"] = [8, 12, 18]
+        subtitle_cfg["bg_alpha"] = max(float(subtitle_cfg.get("bg_alpha", 0.84)), 0.92)
+        infocard_cfg["bg_alpha"] = max(float(infocard_cfg.get("bg_alpha", 0.88)), 0.90)
+    elif brightness < 80:
+        subtitle_cfg["bg_color"] = [16, 20, 28]
+        subtitle_cfg["bg_alpha"] = max(float(subtitle_cfg.get("bg_alpha", 0.80)), 0.80)
+        infocard_cfg["bg_alpha"] = min(max(float(infocard_cfg.get("bg_alpha", 0.82)), 0.78), 0.86)
+    else:
+        subtitle_cfg["bg_alpha"] = max(float(subtitle_cfg.get("bg_alpha", 0.84)), 0.84)
+
+    result["adaptive_brand_color"] = list(accent)
+    return result, accent
+
+
+def _fallback_profile() -> dict:
+    return {
+        "dominant_color": (34, 42, 56),
+        "brightness": 96.0,
+        "warmth": 0.0,
+        "saturation": 0.22,
+    }
+
+
+def _parse_rgb(value, fallback: tuple[int, int, int]) -> tuple[int, int, int]:
+    if isinstance(value, (list, tuple)) and len(value) >= 3:
+        return tuple(int(v) for v in value[:3])
+    return fallback
+
+
+def _mix(a: tuple[int, int, int], b: tuple[int, int, int], amount: float) -> tuple[int, int, int]:
+    amount = max(0.0, min(1.0, amount))
+    return tuple(int(round(a[i] + (b[i] - a[i]) * amount)) for i in range(3))
+
+
+def _distance(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
+    return float(np.linalg.norm(np.array(a, dtype=np.float32) - np.array(b, dtype=np.float32)))
+
+
+def _luminance(color: tuple[int, int, int]) -> float:
+    r, g, b = color
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _ensure_contrast(color: tuple[int, int, int], dominant: tuple[int, int, int], style_name: str) -> tuple[int, int, int]:
+    if _distance(color, dominant) >= 110.0 and abs(_luminance(color) - _luminance(dominant)) >= 55.0:
+        return color
+
+    palette = CONTRAST_PALETTES.get(style_name, CONTRAST_PALETTES["podcast"])
+    best = color
+    best_dist = _distance(color, dominant)
+    for candidate in palette:
+        dist = _distance(candidate, dominant)
+        if dist > best_dist:
+            best = candidate
+            best_dist = dist
+    return best

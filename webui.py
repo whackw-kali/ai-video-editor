@@ -44,6 +44,11 @@ from src.video_processor import VideoProcessor
 from src.ai_generator.trigger_time_aligner import align_trigger_cards, enrich_trigger_cards_with_context
 from src.utils.style_presets import apply_style_preset
 from src.utils.template_matcher import auto_match_templates
+from src.utils.style_recommender import (
+    analyze_video_background,
+    recommend_style_preset,
+    apply_background_adaptive_style,
+)
 
 OUTPUT_DIR = Path(__file__).parent / "output"
 OUTPUT_DIR.mkdir(exist_ok=True)
@@ -99,6 +104,23 @@ def _dominant_theme(cards_data: dict) -> str:
     from collections import Counter
     themes = [c.get("theme", "default") for c in cards_data.get("cards", [])]
     return Counter(themes).most_common(1)[0][0] if themes else "default"
+
+
+def _resolve_effective_style(
+    requested_style: str,
+    subtitle_segments: list[dict],
+    video_path: str,
+) -> tuple[str, str, dict]:
+    """解析实际生效的风格，并返回推荐原因与背景画像。"""
+    background_profile = analyze_video_background(video_path)
+    if requested_style == "auto":
+        style_name, style_reason = recommend_style_preset(
+            subtitle_segments,
+            background_profile=background_profile,
+        )
+        return style_name, style_reason, background_profile
+
+    return requested_style, f"手动选择 {requested_style}", background_profile
 
 
 # ── AI 生成信息卡 ─────────────────────────────────────────────────────
@@ -492,6 +514,11 @@ def auto_process_video(
         return None, "❌ 未获取到字幕内容，请检查视频是否有语音"
 
     progress(0.28, desc=f"✅ 转录完成（{len(subtitle_segments)} 段），AI 分析中...")
+    effective_style_preset, style_reason, background_profile = _resolve_effective_style(
+        style_preset,
+        subtitle_segments,
+        video_path,
+    )
 
     # ── 2. 获取视频时长 ───────────────────────────────────────────────────
     try:
@@ -511,7 +538,7 @@ def auto_process_video(
         gen = AICardGenerator(provider=ai_provider, api_key=ai_api_key.strip())
         yaml_save_path = str(OUTPUT_DIR / "auto_generated_cards.yaml")
         auto_direction = _build_auto_generation_direction(
-            style_preset=style_preset,
+            style_preset=effective_style_preset,
             card_density=card_density,
             expression_strength=expression_strength,
             strategy_strength=strategy_strength,
@@ -557,10 +584,15 @@ def auto_process_video(
     except Exception as e:
         trigger_report = f"\n⚠️ 触发引擎异常（已跳过）: {e}"
 
-    config, cards, preset = apply_style_preset(config, cards, style_preset)
-    if style_preset == "auto":
+    config, cards, preset = apply_style_preset(config, cards, effective_style_preset)
+    if effective_style_preset == "auto":
         cards = auto_match_templates(cards)
-    applied_style = preset.get("name") if preset else "auto"
+    config, adaptive_color = apply_background_adaptive_style(
+        config,
+        effective_style_preset,
+        background_profile,
+    )
+    applied_style = preset.get("name") if preset else effective_style_preset
 
     progress(0.42, desc=f"🎴 已生成 {len(cards)} 张信息卡（{theme} 主题 / {applied_style} 风格），开始渲染...")
 
@@ -643,6 +675,8 @@ def auto_process_video(
         f"📦 输出文件: {Path(output_path).name}  ({size_mb:.1f} MB)\n"
         f"🎙️ 字幕段数: {len(subtitle_segments)}\n"
         f"📋 信息卡数: {len(cards)}（主题: {theme} / 风格: {applied_style}）\n"
+        f"🧠 风格推荐: {style_reason}\n"
+        f"🎨 背景自适应高亮: rgb{tuple(adaptive_color)}\n"
         f"⚙️ 偏好: 密度={card_density} / 表达={expression_strength} / 策略={strategy_strength}\n"
         f"🔑 关键词: {kw_str}"
         f"{trigger_report}"
@@ -696,6 +730,11 @@ def auto_rerender_video(
         subtitle_segments = json.loads(state_subtitles_json)
     except Exception as e:
         return None, f"❌ 字幕缓存解析失败（{e}），请重新全量处理。", gr.update(), gr.update(), _EMPTY_RESULT_HTML
+    effective_style_preset, style_reason, background_profile = _resolve_effective_style(
+        style_preset,
+        subtitle_segments,
+        video_path,
+    )
 
     # ── 从缓存恢复卡片 ───────────────────────────────────────────────────
     progress(0.07, desc="🃏 恢复缓存信息卡...")
@@ -719,11 +758,16 @@ def auto_rerender_video(
         theme = "default"
 
     # ── 应用新风格 ───────────────────────────────────────────────────────
-    progress(0.12, desc=f"🎨 应用风格 [{style_preset}]...")
-    config, cards, preset = apply_style_preset(config, cards, style_preset)
-    if style_preset == "auto":
+    progress(0.12, desc=f"🎨 应用风格 [{effective_style_preset}]...")
+    config, cards, preset = apply_style_preset(config, cards, effective_style_preset)
+    if effective_style_preset == "auto":
         cards = auto_match_templates(cards)
-    applied_style = preset.get("name") if preset else "auto"
+    config, adaptive_color = apply_background_adaptive_style(
+        config,
+        effective_style_preset,
+        background_profile,
+    )
+    applied_style = preset.get("name") if preset else effective_style_preset
 
     progress(0.18, desc=f"🎬 开始渲染（{len(cards)} 张卡片 / {applied_style} 风格）...")
 
@@ -794,7 +838,9 @@ def auto_rerender_video(
         f"📦 输出: {Path(output_path).name}  ({size_mb:.1f} MB)\n"
         f"🎙️ 字幕段数: {len(subtitle_segments)}\n"
         f"📋 信息卡: {len(cards)} 张（主题: {theme} / 风格: {applied_style}）\n"
-        f"🎨 风格: {applied_style} / 平台: {output_platform}"
+        f"🎨 风格: {applied_style} / 平台: {output_platform}\n"
+        f"🧠 风格推荐: {style_reason}\n"
+        f"🎨 背景自适应高亮: rgb{tuple(adaptive_color)}"
         f"{music_report}"
         f"{qa_line}"
     )
@@ -895,6 +941,12 @@ def process_video(
         except Exception as e:
             print(f"[WebUI] AI 字幕校正失败（已跳过）: {e}")
 
+    effective_style_preset, style_reason, background_profile = _resolve_effective_style(
+        style_preset,
+        subtitle_segments,
+        video_path,
+    )
+
     # ── 加载信息卡 ───────────────────────────────────────────────────────
     cards = []
     keywords = []
@@ -934,10 +986,15 @@ def process_video(
         except Exception as e:
             trigger_report = f"\n⚠️ 触发引擎异常（已跳过）: {e}"
 
-    config, cards, preset = apply_style_preset(config, cards, style_preset)
-    if style_preset == "auto":
+    config, cards, preset = apply_style_preset(config, cards, effective_style_preset)
+    if effective_style_preset == "auto":
         cards = auto_match_templates(cards)
-    applied_style = preset.get("name") if preset else "auto"
+    config, adaptive_color = apply_background_adaptive_style(
+        config,
+        effective_style_preset,
+        background_profile,
+    )
+    applied_style = preset.get("name") if preset else effective_style_preset
 
     progress(0.30, desc="开始处理视频帧...")
 
@@ -1026,7 +1083,9 @@ def process_video(
         f"📦 输出: {Path(output_path).name} ({size_mb:.1f} MB)\n"
         f"🎙️ 字幕段数: {len(subtitle_segments)}\n"
         f"📋 信息卡数: {len(cards)}\n"
-        f"🎨 风格: {applied_style}"
+        f"🎨 风格: {applied_style}\n"
+        f"🧠 风格推荐: {style_reason}\n"
+        f"🎨 背景自适应高亮: rgb{tuple(adaptive_color)}"
         f"{trigger_report}"
         f"{music_report}"
     )

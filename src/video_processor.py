@@ -468,10 +468,13 @@ class VideoProcessor:
         gesture_side_history: list[tuple[float, str]] = []
 
         # 品牌自定义色注入
+        adaptive_brand_color = self.config.get("adaptive_brand_color")
         if brand_color:
             card_renderer.brand_color = brand_color
             # 同步字幕高亮色
             self.config.setdefault("subtitle", {})["highlight_color"] = list(brand_color)
+        elif adaptive_brand_color:
+            card_renderer.brand_color = tuple(adaptive_brand_color)
 
         # card_sides: {id(card): "left"/"right"}
         # 首帧出现时动态锁定，之后不再改变（手势优先 > 人脸对侧 > 默认）

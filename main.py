@@ -48,6 +48,11 @@ from src.video_processor import VideoProcessor
 from src.ai_generator.trigger_time_aligner import align_trigger_cards, enrich_trigger_cards_with_context
 from src.utils.style_presets import apply_style_preset
 from src.utils.template_matcher import auto_match_templates
+from src.utils.style_recommender import (
+    analyze_video_background,
+    recommend_style_preset,
+    apply_background_adaptive_style,
+)
 
 
 def build_demo_cards() -> list:
@@ -167,6 +172,16 @@ def main():
             max_merge_gap=float(whisper_cfg.get("max_merge_gap", 0.18)),
         )
     print(f"[Main] 字幕段数: {len(subtitle_segments)}")
+    background_profile = analyze_video_background(args.input)
+    if args.style_preset == "auto":
+        effective_style_preset, style_reason = recommend_style_preset(
+            subtitle_segments,
+            background_profile=background_profile,
+        )
+    else:
+        effective_style_preset = args.style_preset
+        style_reason = f"手动选择 {args.style_preset}"
+    print(f"[Main] 风格选择: {effective_style_preset}（{style_reason}）")
 
     # ── 获取信息卡 ────────────────────────────────────────────────────
     extra_keywords = list(args.keywords)
@@ -215,9 +230,15 @@ def main():
         if events:
             cards = engine.apply_triggers(events, cards, subtitle_segments)
 
-    config, cards, _ = apply_style_preset(config, cards, args.style_preset)
-    if args.style_preset == "auto":
+    config, cards, _ = apply_style_preset(config, cards, effective_style_preset)
+    if effective_style_preset == "auto":
         cards = auto_match_templates(cards)
+    config, adaptive_color = apply_background_adaptive_style(
+        config,
+        effective_style_preset,
+        background_profile,
+    )
+    print(f"[Main] 背景自适应高亮: rgb{tuple(adaptive_color)}")
 
     # ── 处理视频 ──────────────────────────────────────────────────────
     processor = VideoProcessor(config)
