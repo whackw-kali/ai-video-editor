@@ -26,6 +26,10 @@ MAX_CARDS              = 18    # 总卡片数超过此值视为异常
 MIN_CARDS              = 2     # 总卡片数（不含 TitleCard）低于此值视为过少
 MAX_STRUCTURE_CARDS    = 8     # 结构卡超过此值视为过密
 MAX_TRIGGER_CARDS      = 12    # 触发卡超过此值视为过多
+LOW_QUALITY_ANSWER_LEN = 3
+ENTITY_TEMPLATES       = {"person_card", "company_card", "concept_card", "book_card", "place_card"}
+QUESTION_MARKERS       = ("什么", "哪些", "哪句", "为什么", "怎么样", "吗", "？", "?")
+LOW_QUALITY_FRAGMENTS  = ("歌就言", "哪些话", "说什么", "是什么")
 
 
 @dataclass
@@ -109,6 +113,20 @@ def run_card_qa(
 
     score_deduct = 0
 
+    def _is_question_like(text: str) -> bool:
+        normalized = (text or "").strip()
+        if not normalized:
+            return False
+        return any(marker in normalized for marker in QUESTION_MARKERS)
+
+    def _is_low_quality_fragment(text: str) -> bool:
+        normalized = (text or "").strip()
+        if not normalized:
+            return False
+        if any(fragment in normalized for fragment in LOW_QUALITY_FRAGMENTS):
+            return True
+        return len(normalized) <= LOW_QUALITY_ANSWER_LEN and all("\u4e00" <= ch <= "\u9fff" for ch in normalized)
+
     # ── 1. 数量检查 ──────────────────────────────────────────────────────────
     if len(info_cards) == 0:
         issues.append(QAIssue("error", "NO_CARDS", "未生成任何信息卡，请检查 AI Key 或字幕内容"))
@@ -138,6 +156,9 @@ def run_card_qa(
         layer = getattr(card, "layer", "structure")
         t_kw  = getattr(card, "trigger_keyword", "") or ""
         items = getattr(card, "items", []) or []
+        template_name = (getattr(card, "template", "") or "").strip()
+        answer_text = str(getattr(card, "_answer_text", "") or "").strip()
+        subtitle = str(getattr(card, "subtitle", "") or "").strip()
 
         # 标题过长
         if len(title) > TITLE_MAX_LEN:
@@ -150,6 +171,26 @@ def run_card_qa(
             issues.append(QAIssue("warning", "MISSING_TRIGGER_KW",
                                    f"触发卡「{title[:10]}」缺少 trigger_keyword，时间对齐可能不准确"))
             score_deduct += 4
+
+        if layer == "trigger" and template_name in ENTITY_TEMPLATES and not answer_text:
+            issues.append(QAIssue("warning", "TRIGGER_MISSING_ANSWER",
+                                   f"提示卡「{title[:10]}」缺少答案行，可能只给了背景介绍，没有回应当前视频内容"))
+            score_deduct += 4
+
+        if layer == "trigger" and answer_text and _is_question_like(answer_text):
+            issues.append(QAIssue("warning", "QUESTION_LIKE_ANSWER",
+                                   f"提示卡「{title[:10]}」答案仍像提问句（{answer_text[:16]}），建议改成结论型内容"))
+            score_deduct += 5
+
+        if layer == "trigger" and answer_text and _is_low_quality_fragment(answer_text):
+            issues.append(QAIssue("warning", "LOW_QUALITY_ANSWER",
+                                   f"提示卡「{title[:10]}」答案像残片或低质量转录（{answer_text[:12]}），建议重新抽取"))
+            score_deduct += 4
+
+        if template_name == "person_card" and not subtitle:
+            issues.append(QAIssue("info", "PERSON_MISSING_IDENTITY",
+                                   f"人物卡「{title[:10]}」缺少身份副标题，建议补充“他是谁”的一行说明"))
+            score_deduct += 2
 
         # 要点过长
         for item in items:

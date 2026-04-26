@@ -1253,47 +1253,81 @@ class InfoCardRenderer:
             lines.append(current)
         return lines or [""]
 
+    def _scan_title_tokens(self, text: str) -> list[tuple[str, int, int]]:
+        """
+        为 scan_highlight 提供更适合中文的切分：
+        - 中文按单字切，扫光更细腻
+        - 连续英文/数字按词切
+        - 空白保留，便于维持原始排版宽度
+        """
+        if not text:
+            return []
+
+        tokens: list[tuple[str, int, int]] = []
+        i = 0
+        length = len(text)
+        while i < length:
+            ch = text[i]
+            if ch.isspace():
+                j = i + 1
+                while j < length and text[j].isspace():
+                    j += 1
+                tokens.append((text[i:j], i, j))
+                i = j
+                continue
+
+            if re.match(r"[A-Za-z0-9]", ch):
+                j = i + 1
+                while j < length and re.match(r"[A-Za-z0-9_./:+-]", text[j]):
+                    j += 1
+                tokens.append((text[i:j], i, j))
+                i = j
+                continue
+
+            tokens.append((ch, i, i + 1))
+            i += 1
+
+        return tokens
+
     def _draw_scan_title(self, draw, card, text, x, y, font,
                          base_color, hl_color, keywords, current_time: float):
         """
-        scan_highlight 动效下逐词绘制标题，每个词根据扫光位置有不同亮度。
-        总宽度归一化为 [0,1]，词的中心位置作为 char_position。
+        scan_highlight 动效下逐片段绘制标题，每个片段根据扫光位置有不同亮度。
+        中文按单字扫光，英文/数字按词扫光，总宽度归一化为 [0,1]。
         """
         if not text:
             return
-        words = text.split(" ")
+        tokens = self._scan_title_tokens(text)
         # 先预测量总宽（含空格）
         total_w, _ = get_text_size(text, font)
         if total_w <= 0:
             _draw(draw, (x, y), text, font, (*base_color, 255))
             return
 
+        hl = set()
+        for kw in (keywords or []):
+            for m in re.finditer(re.escape(kw), text):
+                hl.update(range(m.start(), m.end()))
+
         cx = x
-        for wi, word in enumerate(words):
-            if not word:
-                sw, _ = get_text_size(" ", font)
-                cx += sw
+        for token, start, end in tokens:
+            if not token:
                 continue
-            ww, _ = get_text_size(word, font)
-            # 该词中心的归一化位置
-            word_center_x = (cx - x) + ww / 2.0
-            char_pos = min(1.0, max(0.0, word_center_x / total_w))
+
+            ww, _ = get_text_size(token, font)
+            if token.isspace():
+                cx += ww
+                continue
+
+            token_center_x = (cx - x) + ww / 2.0
+            char_pos = min(1.0, max(0.0, token_center_x / total_w))
             char_a = self._anim_engine.get_scan_char_alpha(card, char_pos, current_time)
             a = int(255 * char_a)
-            # 如果是高亮关键词用 hl_color
-            hl_set = set()
-            for kw in (keywords or []):
-                for m in re.finditer(re.escape(kw), word):
-                    hl_set.update(range(m.start(), m.end()))
-            if hl_set:
-                _draw(draw, (cx, y), word, font, (*hl_color, a))
+            if any(idx in hl for idx in range(start, end)):
+                _draw(draw, (cx, y), token, font, (*hl_color, a))
             else:
-                _draw(draw, (cx, y), word, font, (*base_color, a))
+                _draw(draw, (cx, y), token, font, (*base_color, a))
             cx += ww
-            # 空格
-            if wi < len(words) - 1:
-                sw, _ = get_text_size(" ", font)
-                cx += sw
 
     def _draw_hl(self, draw, text, x, y, font, base_color,
                  keywords, hl_color, alpha_override: float = 1.0):
