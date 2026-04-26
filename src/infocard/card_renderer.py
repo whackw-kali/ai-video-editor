@@ -331,6 +331,32 @@ class InfoCardRenderer:
             return items[0], card.subtitle or ""
         return card.title or "", card.subtitle or ""
 
+    def _parse_compare_rows(self, card: InfoCard) -> tuple[str, str, list[tuple[str, str, str]]]:
+        left_title, right_title = self._split_compare_content(card)
+        raw_items = [str(item).strip() for item in (card.items or []) if str(item).strip()]
+        body_items = raw_items[2:] if len(raw_items) >= 2 and raw_items[0] == left_title and raw_items[1] == right_title else raw_items
+        rows: list[tuple[str, str, str]] = []
+
+        def _split_pair(text: str) -> tuple[str, str] | None:
+            for pattern in (r"\s*[|｜]\s*", r"\s+(?:vs\.?|versus|对比|比较|相比)\s+"):
+                parts = [part.strip() for part in re.split(pattern, text, maxsplit=1, flags=re.IGNORECASE) if part.strip()]
+                if len(parts) >= 2:
+                    return parts[0], parts[1]
+            return None
+
+        for item in body_items:
+            metric_label = ""
+            body = item
+            if "：" in item:
+                metric_label, body = [part.strip() for part in item.split("：", 1)]
+            elif ":" in item:
+                metric_label, body = [part.strip() for part in item.split(":", 1)]
+            pair = _split_pair(body)
+            if pair:
+                rows.append((metric_label, pair[0], pair[1]))
+
+        return left_title, right_title, rows
+
     # ── 单张卡 / TitleCard ─────────────────────────────────────────────────
 
     def render_frame(self, frame, cards, face_side="right",
@@ -446,7 +472,7 @@ class InfoCardRenderer:
 
         if m["template_name"] == "compare_card":
             title_font = self._scaled_font(f["title"], m["title_scale"])
-            left_text, right_text = self._split_compare_content(card)
+            left_text, right_text, compare_rows = self._parse_compare_rows(card)
             body_font = f["body"]
             if card.label:
                 _, lh = get_text_size(card.label, f["label"])
@@ -455,11 +481,25 @@ class InfoCardRenderer:
                 _, th = get_text_size(card.title or "A", title_font)
                 h += th + m["title_gap"]
             col_w = max(120, (self.card_w - m["padding_x"] * 2 - 24) // 2)
-            left_lines = self._wrap(left_text, col_w, body_font)
-            right_lines = self._wrap(right_text, col_w, body_font)
-            row_cnt = max(len(left_lines), len(right_lines), 1)
-            _, row_h = get_text_size("A", body_font)
-            h += row_cnt * (row_h + m["item_gap"])
+            _, header_h = get_text_size("A", body_font)
+            h += header_h + 18
+            if compare_rows:
+                metric_font_h = get_text_size("A", f["label"])[1]
+                _, row_h = get_text_size("A", body_font)
+                for metric_label, left_value, right_value in compare_rows[:4]:
+                    if metric_label:
+                        metric_lines = self._wrap(metric_label, self.card_w - m["padding_x"] * 2, f["label"])
+                        h += len(metric_lines) * (metric_font_h + 2) + 4
+                    left_lines = self._wrap(left_value or "—", col_w, body_font)
+                    right_lines = self._wrap(right_value or "—", col_w, body_font)
+                    row_cnt = max(len(left_lines), len(right_lines), 1)
+                    h += row_cnt * (row_h + m["item_gap"]) + 10
+            else:
+                left_lines = self._wrap(left_text, col_w, body_font)
+                right_lines = self._wrap(right_text, col_w, body_font)
+                row_cnt = max(len(left_lines), len(right_lines), 1)
+                _, row_h = get_text_size("A", body_font)
+                h += row_cnt * (row_h + m["item_gap"])
             return h
 
         if style == "quote":
@@ -866,7 +906,7 @@ class InfoCardRenderer:
         x = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
         title_font = self._scaled_font(f["title"], m["title_scale"])
-        left_text, right_text = self._split_compare_content(card)
+        left_text, right_text, compare_rows = self._parse_compare_rows(card)
         col_a = self._parse_color(m["compare_col_a_accent"], s["accent"])
         col_b = self._parse_color(m["compare_col_b_accent"], s["border"])
 
@@ -909,23 +949,55 @@ class InfoCardRenderer:
             width=m["compare_divider_width"],
         )
 
-        def draw_column(col_x: int, text: str, accent: tuple[int, int, int]):
-            lines = self._wrap(text or "—", col_w, f["body"])
-            line_y = ty
-            chip_w = min(max(48, int(col_w * 0.42)), col_w)
+        header_h = get_text_size("A", f["body"])[1] + 8
+
+        def draw_header(col_x: int, text: str, accent: tuple[int, int, int]):
+            chip_w = min(max(72, int(col_w * 0.56)), col_w)
             draw.rounded_rectangle(
-                [col_x, line_y, col_x + chip_w, line_y + 6],
-                radius=3,
+                [col_x, ty, col_x + chip_w, ty + header_h],
+                radius=header_h // 2,
                 fill=(*accent, int(220 * alpha)),
             )
-            line_y += 14
-            for line in lines[:3]:
-                self._draw_hl(draw, line, col_x, line_y, f["body"], s["item"], card.highlight_words, accent)
-                _, line_h = get_text_size(line or "A", f["body"])
-                line_y += line_h + m["item_gap"]
+            _draw(draw, (col_x + 10, ty + 4), text or "—", f["body"], (9, 14, 21, int(255 * alpha)))
 
-        draw_column(left_x, left_text, col_a)
-        draw_column(right_x, right_text, col_b)
+        draw_header(left_x, left_text, col_a)
+        draw_header(right_x, right_text, col_b)
+        ty += header_h + 10
+
+        if compare_rows:
+            for metric_label, left_value, right_value in compare_rows[:4]:
+                if metric_label:
+                    for line in self._wrap(metric_label, content_w, f["label"])[:2]:
+                        _draw(draw, (tx, ty), line, f["label"], (*s["label"], int(220 * alpha)))
+                        _, metric_h = get_text_size(line or "A", f["label"])
+                        ty += metric_h + 2
+                    ty += 2
+
+                left_lines = self._wrap(left_value or "—", col_w, f["body"])
+                right_lines = self._wrap(right_value or "—", col_w, f["body"])
+                row_cnt = max(len(left_lines), len(right_lines), 1)
+                _, row_h = get_text_size("A", f["body"])
+
+                for idx in range(row_cnt):
+                    left_line = left_lines[idx] if idx < len(left_lines) else ""
+                    right_line = right_lines[idx] if idx < len(right_lines) else ""
+                    if left_line:
+                        self._draw_hl(draw, left_line, left_x, ty, f["body"], s["item"], card.highlight_words, col_a)
+                    if right_line:
+                        self._draw_hl(draw, right_line, right_x, ty, f["body"], s["item"], card.highlight_words, col_b)
+                    ty += row_h + m["item_gap"]
+                ty += 8
+        else:
+            def draw_column(col_x: int, text: str, accent: tuple[int, int, int]):
+                lines = self._wrap(text or "—", col_w, f["body"])
+                line_y = ty
+                for line in lines[:3]:
+                    self._draw_hl(draw, line, col_x, line_y, f["body"], s["item"], card.highlight_words, accent)
+                    _, line_h = get_text_size(line or "A", f["body"])
+                    line_y += line_h + m["item_gap"]
+
+            draw_column(left_x, left_text, col_a)
+            draw_column(right_x, right_text, col_b)
 
         return Image.alpha_composite(pil, layer)
 

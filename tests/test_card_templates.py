@@ -93,6 +93,24 @@ def run_test():
     assert compare_metrics["compare_divider_width"] == 1
     assert renderer._split_compare_content(compare_card) == ("iPhone", "Android")
     assert renderer._card_height(compare_card) > 70
+    assert renderer._parse_compare_rows(compare_card) == ("iPhone", "Android", [])
+
+    compare_table_card = InfoCard(
+        title="iPhone vs Android",
+        template="compare_card",
+        style="list",
+        items=[
+            "iPhone",
+            "Android",
+            "生态：封闭一致 | 开放多样",
+            "芯片：自研优化 | 多厂商方案",
+        ],
+    )
+    left_title, right_title, rows = renderer._parse_compare_rows(compare_table_card)
+    assert (left_title, right_title) == ("iPhone", "Android")
+    assert rows[0] == ("生态", "封闭一致", "开放多样")
+    assert rows[1] == ("芯片", "自研优化", "多厂商方案")
+    assert renderer._card_height(compare_table_card) > renderer._card_height(compare_card)
 
     structure_card = InfoCard(
         title="这是一个比较长的结构卡标题用于验证不会和下面内容重叠",
@@ -104,7 +122,7 @@ def run_test():
     assert renderer._card_height(structure_card) > 120
 
     frame = np.zeros((608, 1080, 3), dtype=np.uint8)
-    rendered = renderer.render_frame_multi(frame, [person_card, compare_card, structure_card], face_side="right")
+    rendered = renderer.render_frame_multi(frame, [person_card, compare_table_card, structure_card], face_side="right")
     assert rendered.shape == frame.shape
     assert int(rendered.sum()) > 0
 
