@@ -104,6 +104,10 @@
 - 5 个风格快切按钮（科技/商业/知识/情绪/播客），复用缓存直接重渲染
 - 卡片 JSON 展示区 + 一键导入手动编辑区
 
+**启动体验：**
+- `webui.py` / `main.py` 入口已增加缺依赖提示
+- 当用户误用系统 Python 而不是项目 `venv` 时，会直接提示改用 `./venv/bin/python ...`、`source venv/bin/activate` 或 `start_webui.command`
+
 ### 2.5 卡片质量自检（card_qa）
 
 文件：`src/utils/card_qa.py`

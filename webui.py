@@ -8,12 +8,34 @@ import sys
 import json
 import shutil
 import tempfile
-import yaml
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-import gradio as gr
+def _missing_dependency_exit(module_name: str):
+    print(f"❌ 缺少 Python 依赖：{module_name}")
+    print("当前很可能没有使用项目虚拟环境启动。")
+    print("")
+    print("请改用以下任一方式启动：")
+    print("1. source venv/bin/activate && python webui.py")
+    print("2. ./venv/bin/python webui.py")
+    print("3. 双击运行 start_webui.command")
+    print("")
+    print("如果 venv 还没安装依赖，请先执行：")
+    print("  ./setup_venv.command")
+    sys.exit(1)
+
+
+try:
+    import yaml
+except ModuleNotFoundError:
+    _missing_dependency_exit("pyyaml")
+
+try:
+    import gradio as gr
+except ModuleNotFoundError:
+    _missing_dependency_exit("gradio")
+
 from src.utils.config_loader import load_config
 from src.infocard.card_config_loader import load_cards_from_file, load_cards_from_json_str
 from src.subtitle.whisper_transcriber import load_subtitles_from_srt, correct_subtitles_with_terms

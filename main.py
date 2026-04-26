@@ -16,6 +16,24 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+def _missing_dependency_exit(module_name: str):
+    print(f"❌ 缺少 Python 依赖：{module_name}")
+    print("当前很可能没有使用项目虚拟环境启动。")
+    print("")
+    print("请改用以下任一方式运行：")
+    print("1. source venv/bin/activate && python main.py --help")
+    print("2. ./venv/bin/python main.py --help")
+    print("")
+    print("如果 venv 还没安装依赖，请先执行：")
+    print("  ./setup_venv.command")
+    sys.exit(1)
+
+
+try:
+    import yaml  # noqa: F401
+except ModuleNotFoundError:
+    _missing_dependency_exit("pyyaml")
+
 from src.utils.config_loader import load_config
 from src.subtitle.whisper_transcriber import (
     transcribe_video,
