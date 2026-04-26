@@ -125,6 +125,25 @@ AUTO_SYSTEM_PROMPT = """你是一位专业的视频内容分析师和信息卡�
 - info 卡不要设置 label 字段（序号由系统自动渲染 ①②③）
 
 ════════════════════════════════════
+card_template_hint（可选字段，提升视觉匹配度）
+════════════════════════════════════
+每张 info 卡可以携带 card_template_hint 字段，系统会优先使用该模板渲染。
+可选值（根据卡片内容语义选最合适的一个）：
+- person_card      → 人物介绍卡（有姓名/职位/成就）
+- compare_card     → 对比卡（A vs B、优劣对比）
+- stats_bold       → 数据大字卡（核心数字突出展示）
+- quote_editorial  → 引用卡（普通）
+- quote_emotional  → 引用卡（情绪/金句，更柔和圆角）
+- steps_minimal    → 步骤卡（操作流程/分步说明）
+- knowledge_board  → 知识板卡（教学/科普/章节小结）
+- knowledge_light  → 知识浅色卡（结构卡，轻量教学）
+- business_dark    → 商业深色卡（通用商业内容）
+- business_gold    → 商业金色卡（商业亮点/触发卡）
+- tech_glass       → 科技玻璃卡（科技类触发卡）
+- tech_clean       → 科技简洁卡（科技类结构卡）
+不确定时省略此字段即可，系统会自动匹配。
+
+════════════════════════════════════
 输出格式（严格 YAML，不输出任何解释）
 ════════════════════════════════════
 
@@ -152,6 +171,7 @@ cards:
     layer: structure
     title: "段落主题概括（10字内）"
     style: list
+    card_template_hint: tech_clean   # 可选，省略则自动匹配
     animation: slide
     items:
       - 要点一（15字内）
@@ -169,6 +189,7 @@ cards:
     trigger_keyword: "张一鸣"
     title: "张一鸣"
     style: highlight
+    card_template_hint: person_card  # 人物卡模板
     animation: pop
     items:
       - 字节跳动创始人 & CEO
@@ -187,6 +208,7 @@ cards:
     trigger_keyword: "日活3亿"
     title: "抖音日活用户"
     style: stats
+    card_template_hint: stats_bold   # 数据大字卡
     animation: pop
     items:
       - "3亿+"
@@ -322,11 +344,20 @@ class AICardGenerator:
         """
         把 YAML 文本解析为 (cards, keywords) 元组。
         直接复用 card_config_loader 的逻辑。
+        AI 输出的 card_template_hint 会被提升为 template 字段（优先级高于自动匹配）。
         """
         from src.infocard.card_config_loader import load_cards_from_json_str
         from src.ai_generator.trigger_time_aligner import align_trigger_cards
         # 先转成 JSON 再走统一接口
         data = yaml.safe_load(yaml_text)
+
+        # 把 card_template_hint 提升为 template（AI 明确指定时直接使用，不再自动匹配覆盖）
+        for item in (data or {}).get("cards", []):
+            if isinstance(item, dict):
+                hint = (item.get("card_template_hint") or "").strip()
+                if hint and not item.get("template"):
+                    item["template"] = hint
+
         json_str = json.dumps(data, ensure_ascii=False)
         cards, keywords = load_cards_from_json_str(json_str)
         if subtitle_segments:
