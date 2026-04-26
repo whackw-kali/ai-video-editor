@@ -51,16 +51,25 @@ def run_test():
     setattr(cards[2], "_answer_text", "芒格的性格是什么")
     setattr(cards[2], "_answer_label", "性格")
 
-    report = run_card_qa(cards, video_duration=40.0)
+    config = {
+        "subtitle": {
+            "highlight_color": [242, 242, 244],
+            "upcoming_color": [236, 236, 239],
+        }
+    }
+
+    report = run_card_qa(cards, video_duration=40.0, config=config)
     codes = [issue.code for issue in report.issues]
 
     assert "TRIGGER_MISSING_ANSWER" in codes
     assert "QUESTION_LIKE_ANSWER" in codes
     assert "PERSON_MISSING_IDENTITY" in codes
+    assert "SUBTITLE_COLORS_TOO_CLOSE" in codes
+    assert "UPCOMING_TOO_BRIGHT" in codes
+    assert "HIGHLIGHT_TOO_CLOSE_TO_WHITE" in codes
 
     print("✅ 卡片 QA 测试通过")
 
 
 if __name__ == "__main__":
     run_test()
-

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import List, Optional
+import math
 
 
 # ── 阈值常量 ─────────────────────────────────────────────────────────────────
@@ -30,6 +31,10 @@ LOW_QUALITY_ANSWER_LEN = 3
 ENTITY_TEMPLATES       = {"person_card", "company_card", "concept_card", "book_card", "place_card"}
 QUESTION_MARKERS       = ("什么", "哪些", "哪句", "为什么", "怎么样", "吗", "？", "?")
 LOW_QUALITY_FRAGMENTS  = ("歌就言", "哪些话", "说什么", "是什么")
+MIN_COLOR_DISTANCE     = 52.0
+UPCOMING_BRIGHT_LIMIT  = 208.0
+HIGHLIGHT_WHITE_LIMIT  = 72.0
+SPOKEN_WHITE           = (245, 245, 245)
 
 
 @dataclass
@@ -88,6 +93,7 @@ class QAReport:
 def run_card_qa(
     cards: list,
     video_duration: float = 0.0,
+    config: Optional[dict] = None,
 ) -> QAReport:
     """
     对信息卡列表做质量自检，返回 QAReport。
@@ -126,6 +132,21 @@ def run_card_qa(
         if any(fragment in normalized for fragment in LOW_QUALITY_FRAGMENTS):
             return True
         return len(normalized) <= LOW_QUALITY_ANSWER_LEN and all("\u4e00" <= ch <= "\u9fff" for ch in normalized)
+
+    def _parse_color(value) -> tuple[int, int, int] | None:
+        if isinstance(value, (list, tuple)) and len(value) >= 3:
+            try:
+                return tuple(max(0, min(255, int(v))) for v in value[:3])
+            except (TypeError, ValueError):
+                return None
+        return None
+
+    def _luminance(color: tuple[int, int, int]) -> float:
+        r, g, b = [channel / 255.0 for channel in color]
+        return 255.0 * (0.2126 * r + 0.7152 * g + 0.0722 * b)
+
+    def _color_distance(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
+        return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
 
     # ── 1. 数量检查 ──────────────────────────────────────────────────────────
     if len(info_cards) == 0:
@@ -248,6 +269,36 @@ def run_card_qa(
         issues.append(QAIssue("info", "NO_STRUCTURE_CARDS",
                                "本次未生成结构卡，所有卡片均为触发卡，视频整体框架可能缺失"))
         score_deduct += 5
+
+    # ── 5. 配色 / 视觉层静态检查 ────────────────────────────────────────────
+    subtitle_cfg = (config or {}).get("subtitle", {}) if isinstance(config, dict) else {}
+    highlight_color = _parse_color(subtitle_cfg.get("highlight_color"))
+    upcoming_color = _parse_color(subtitle_cfg.get("upcoming_color"))
+
+    if highlight_color and upcoming_color:
+        if _color_distance(highlight_color, upcoming_color) < MIN_COLOR_DISTANCE:
+            issues.append(QAIssue(
+                "warning",
+                "SUBTITLE_COLORS_TOO_CLOSE",
+                "字幕高亮色与 upcoming 色过于接近，观众不容易一眼区分“当前重点”和“即将出现”文本",
+            ))
+            score_deduct += 4
+
+        if _luminance(upcoming_color) > UPCOMING_BRIGHT_LIMIT:
+            issues.append(QAIssue(
+                "info",
+                "UPCOMING_TOO_BRIGHT",
+                "upcoming 字幕颜色偏亮，可能在亮背景视频里过早抢走注意力",
+            ))
+            score_deduct += 2
+
+    if highlight_color and _color_distance(highlight_color, SPOKEN_WHITE) < HIGHLIGHT_WHITE_LIMIT:
+        issues.append(QAIssue(
+            "info",
+            "HIGHLIGHT_TOO_CLOSE_TO_WHITE",
+            "字幕高亮色过于接近正文白色，重点词的强调感会偏弱",
+        ))
+        score_deduct += 2
 
     report.score = max(0, 100 - score_deduct)
     return report
