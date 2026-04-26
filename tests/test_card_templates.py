@@ -94,8 +94,17 @@ def run_test():
     assert renderer._split_compare_content(compare_card) == ("iPhone", "Android")
     assert renderer._card_height(compare_card) > 70
 
+    structure_card = InfoCard(
+        title="这是一个比较长的结构卡标题用于验证不会和下面内容重叠",
+        style="list",
+        items=["第一条内容", "第二条内容"],
+        layer="structure",
+    )
+    assert len(renderer._title_lines(structure_card, renderer._fonts(structure_card)["title"], 240)) >= 2
+    assert renderer._card_height(structure_card) > 120
+
     frame = np.zeros((608, 1080, 3), dtype=np.uint8)
-    rendered = renderer.render_frame_multi(frame, [person_card, compare_card], face_side="right")
+    rendered = renderer.render_frame_multi(frame, [person_card, compare_card, structure_card], face_side="right")
     assert rendered.shape == frame.shape
     assert int(rendered.sum()) > 0
 

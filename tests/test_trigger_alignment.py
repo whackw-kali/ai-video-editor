@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.ai_generator.trigger_time_aligner import align_trigger_cards
+from src.ai_generator.trigger_time_aligner import align_trigger_cards, enrich_trigger_cards_with_context
 from src.infocard.card_data import InfoCard
 
 
@@ -40,6 +40,19 @@ def run_test():
                 {"word": "认", "start": 32.6, "end": 32.78},
                 {"word": "识", "start": 32.78, "end": 32.9},
                 {"word": "吗", "start": 32.9, "end": 33.06},
+            ],
+        },
+        {
+            "start": 33.2,
+            "end": 34.3,
+            "text": "他说过要延迟满足",
+            "words": [
+                {"word": "他", "start": 33.2, "end": 33.35},
+                {"word": "说", "start": 33.35, "end": 33.55},
+                {"word": "过", "start": 33.55, "end": 33.7},
+                {"word": "要", "start": 33.7, "end": 33.82},
+                {"word": "延迟", "start": 33.82, "end": 34.05},
+                {"word": "满足", "start": 34.05, "end": 34.3},
             ],
         },
         {
@@ -107,9 +120,21 @@ def run_test():
             start_time=48.0,
             end_time=54.0,
         ),
+        InfoCard(
+            title="张一鸣",
+            trigger_keyword="张一鸣",
+            trigger_aliases=["一张一名"],
+            template="person_card",
+            subtitle="字节跳动创始人",
+            items=["抖音 / TikTok 创始人"],
+            layer="trigger",
+            start_time=25.0,
+            end_time=31.0,
+        ),
     ]
 
     align_trigger_cards(cards, subtitle_segments)
+    enrich_trigger_cards_with_context(cards, subtitle_segments)
 
     assert abs(cards[0].start_time - 31.95) < 1e-6
     assert abs(cards[0].end_time - 37.95) < 1e-6
@@ -119,6 +144,8 @@ def run_test():
     assert cards[2].end_time == float("inf")
     assert abs(cards[3].start_time - 51.13) < 1e-6
     assert abs(cards[3].end_time - 57.13) < 1e-6
+    assert cards[4].items[0] == "他说过要延迟满足"
+    assert cards[4].items[1] == "抖音 / TikTok 创始人"
 
     print("✅ 触发卡时间对齐测试通过")
 

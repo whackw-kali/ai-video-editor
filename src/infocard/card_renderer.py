@@ -297,6 +297,14 @@ class InfoCardRenderer:
             return str(items[0]).strip(), items[1:]
         return "", []
 
+    def _title_lines(self, card: InfoCard, font, max_width: int) -> list[str]:
+        text = (card.title or "").strip()
+        if not text:
+            return [""]
+        lines = self._wrap(text, max_width, font)
+        max_lines = max(1, self._metrics(card)["title_max_lines"])
+        return lines[:max_lines]
+
     def _split_compare_content(self, card: InfoCard) -> tuple[str, str]:
         items = [str(item).strip() for item in (card.items or []) if str(item).strip()]
         if len(items) >= 2:
@@ -475,8 +483,11 @@ class InfoCardRenderer:
             if card.label:
                 _, lh = get_text_size(card.label, f["label"])
                 h += lh + m["label_gap"]
-            _, th = get_text_size(card.title or "A", f["title"])
-            h += th + m["title_gap"]
+            title_lines = self._title_lines(card, f["title"], self.card_w - m["padding_x"] * 2 - m["highlight_bar_width"] - 4)
+            for idx, line in enumerate(title_lines):
+                _, th = get_text_size(line or "A", f["title"])
+                h += th + (2 if idx < len(title_lines) - 1 else 0)
+            h += m["title_gap"]
             for item in (card.items or []):
                 _, ih = get_text_size(item or "A", f["body"])
                 h += ih + m["item_gap"]
@@ -499,9 +510,17 @@ class InfoCardRenderer:
         if card.label:
             _, lh = get_text_size(card.label, f["label"])
             h += lh + m["label_gap"]
+        nw = 0
+        if getattr(card, "style", "list") == "list":
+            _, num_w = get_text_size("①", f["number"])
+            nw = num_w + m["list_number_gap"]
         _, nh = get_text_size("①", f["number"])
-        _, th = get_text_size(card.title or "A", f["title"])
-        h += max(nh, th) + m["title_gap"] // 2
+        title_lines = self._title_lines(card, f["title"], self.card_w - m["padding_x"] * 2 - nw - 6)
+        title_block_h = 0
+        for idx, line in enumerate(title_lines):
+            _, th = get_text_size(line or "A", f["title"])
+            title_block_h += th + (2 if idx < len(title_lines) - 1 else 0)
+        h += max(nh, title_block_h) + m["title_gap"] // 2
         for item in (card.items or []):
             _, ih = get_text_size(item or "A", f["body"])
             h += ih + m["item_gap"]
@@ -659,16 +678,21 @@ class InfoCardRenderer:
         else:
             nh = 0
 
-        _, th = get_text_size(card.title or "", f["title"])
-        title_y = ty + max(0, (nh - th) // 2)
-        if use_scan:
-            self._draw_scan_title(draw, card, card.title or "", tx + nw, title_y,
-                                  f["title"], s["title"], s["num"],
-                                  card.highlight_words or [], current_time)
-        else:
-            self._draw_hl(draw, card.title or "", tx + nw, title_y,
-                          f["title"], s["title"], card.highlight_words, s["num"])
-        ty += max(nh, th) + m["title_gap"] // 2
+        title_lines = self._title_lines(card, f["title"], self.card_w - m["padding_x"] * 2 - nw - 6)
+        title_heights = [get_text_size(line or "A", f["title"])[1] for line in title_lines]
+        title_block_h = sum(title_heights) + max(0, len(title_lines) - 1) * 2
+        title_y = ty + max(0, (nh - title_block_h) // 2)
+        line_y = title_y
+        for idx, line in enumerate(title_lines):
+            if use_scan and idx == 0:
+                self._draw_scan_title(draw, card, line, tx + nw, line_y,
+                                      f["title"], s["title"], s["num"],
+                                      card.highlight_words or [], current_time)
+            else:
+                self._draw_hl(draw, line, tx + nw, line_y,
+                              f["title"], s["title"], card.highlight_words, s["num"])
+            line_y += title_heights[idx] + 2
+        ty += max(nh, title_block_h) + m["title_gap"] // 2
 
         if card.items:
             for i, item in enumerate(card.items):
@@ -1012,10 +1036,13 @@ class InfoCardRenderer:
             _, lh = get_text_size(card.label, f["label"])
             ty += lh + m["label_gap"]
 
-        self._draw_hl(draw, card.title or "", tx, ty,
-                      f["title"], s["title"], card.highlight_words, s["accent"])
-        _, th = get_text_size(card.title or "A", f["title"])
-        ty += th + m["title_gap"]
+        title_lines = self._title_lines(card, f["title"], self.card_w - m["padding_x"] * 2 - m["highlight_bar_width"] - 4)
+        for line in title_lines:
+            self._draw_hl(draw, line, tx, ty,
+                          f["title"], s["title"], card.highlight_words, s["accent"])
+            _, th = get_text_size(line or "A", f["title"])
+            ty += th + 2
+        ty += max(0, m["title_gap"] - 2)
 
         # 要点（无项目符号，干净排列）
         if card.items:

@@ -105,6 +105,8 @@ AUTO_SYSTEM_PROMPT = """你是一位专业的视频内容分析师和信息卡�
 3. 如果结构卡已经清晰覆盖了某实体，不再为该实体生成触发卡
 4. 同一段落内，两层卡片的 theme 保持相同或相近，视觉风格统一
 5. 触发卡是对结构卡的「纵深补充」：结构卡讲"面"，触发卡讲"点"，合在一起给完整图景
+6. 对于人物/公司触发卡，不能只写“他是谁/它是什么”的百科简介；必须优先补充“这次视频里提到他的哪一点”
+7. 如果视频此刻在讲人物的名言、性格、做法、观点、争议、习惯、代表说法，items 第一条必须直接反映这个当前语境
 
 ════════════════════════════════════
 主题选择规则
@@ -192,6 +194,7 @@ cards:
     card_template_hint: person_card  # 人物卡模板
     animation: pop
     items:
+      - 这次提到的具体点：主张延迟满足
       - 字节跳动创始人 & CEO
       - 抖音 / TikTok 创始人
     highlight_words: ["字节跳动"]
@@ -347,7 +350,7 @@ class AICardGenerator:
         AI 输出的 card_template_hint 会被提升为 template 字段（优先级高于自动匹配）。
         """
         from src.infocard.card_config_loader import load_cards_from_json_str
-        from src.ai_generator.trigger_time_aligner import align_trigger_cards
+        from src.ai_generator.trigger_time_aligner import align_trigger_cards, enrich_trigger_cards_with_context
         # 先转成 JSON 再走统一接口
         data = yaml.safe_load(yaml_text)
 
@@ -362,6 +365,7 @@ class AICardGenerator:
         cards, keywords = load_cards_from_json_str(json_str)
         if subtitle_segments:
             align_trigger_cards(cards, subtitle_segments)
+            enrich_trigger_cards_with_context(cards, subtitle_segments)
         return cards, keywords
 
     def generate_and_parse(

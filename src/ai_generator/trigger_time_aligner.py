@@ -33,6 +33,19 @@ _CUE_WEIGHTS = {
     "这是": 0.8,
     "这个是": 0.8,
 }
+_CONTEXT_STRIP_PHRASES = [
+    "在这里",
+    "这里",
+    "看一下",
+    "看一看",
+    "认识吗",
+    "认识一下",
+    "这是",
+    "这个是",
+    "这个人",
+    "这个",
+    "大家",
+]
 
 
 def _normalize_text(text: str) -> str:
@@ -78,6 +91,96 @@ def _find_segment_by_time(subtitle_segments: list[dict], anchor_time: float) -> 
         if seg_start <= anchor_time <= seg_end:
             return seg
     return None
+
+
+def _normalize_compare_key(text: str) -> str:
+    return _normalize_text(text or "")
+
+
+def _clean_context_text(text: str, remove_terms: list[str]) -> str:
+    cleaned = (text or "").strip()
+    for term in sorted(remove_terms, key=len, reverse=True):
+        if term:
+            cleaned = cleaned.replace(term, " ")
+    for phrase in _CONTEXT_STRIP_PHRASES:
+        cleaned = cleaned.replace(phrase, " ")
+    cleaned = re.sub(r"[，。、“”‘’：:；;,.!?？！\-—~（）()\[\]【】]+", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned
+
+
+def _extract_context_snippet(card, subtitle_segments: list[dict], anchor_time: float) -> str:
+    """
+    从提及时刻附近提取“这次正在说的具体点”，用于补全人物卡。
+    目标不是重写整张卡，而是在已有人物简介之外，再补一句当前语境。
+    """
+    window_start = max(0.0, anchor_time - 0.15)
+    window_end = anchor_time + 3.5
+    remove_terms = _iter_candidates(card) + [getattr(card, "title", ""), getattr(card, "subtitle", "")]
+    existing = {_normalize_compare_key(getattr(card, "title", "")), _normalize_compare_key(getattr(card, "subtitle", ""))}
+    existing.update(_normalize_compare_key(item) for item in (getattr(card, "items", []) or []))
+
+    best = ""
+    best_score = -1.0
+    for seg in subtitle_segments or []:
+        seg_start = float(seg.get("start", 0.0))
+        if seg_start < window_start or seg_start > window_end:
+            continue
+        raw_text = (seg.get("text", "") or "").strip()
+        if not raw_text:
+            continue
+        cleaned = _clean_context_text(raw_text, remove_terms)
+        norm = _normalize_compare_key(cleaned)
+        if len(norm) < 3:
+            continue
+        if norm in existing:
+            continue
+
+        score = len(norm) * 0.1
+        if any(token in cleaned for token in ("说", "名言", "观点", "性格", "特点", "核心", "理念", "意思", "原因")):
+            score += 1.0
+        if seg_start >= anchor_time:
+            score += 0.4
+        score -= abs(seg_start - anchor_time) * 0.08
+        if score > best_score:
+            best = cleaned
+            best_score = score
+    return best
+
+
+def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]) -> list:
+    """
+    给人物类 trigger 卡补一条“当前这次提到的具体内容”。
+    保留人物身份介绍，同时把这次视频里正在讲的点补进 items。
+    """
+    if not cards or not subtitle_segments:
+        return cards
+
+    for card in cards:
+        if getattr(card, "layer", "structure") != "trigger":
+            continue
+        if getattr(card, "template", "") != "person_card":
+            continue
+        anchor_time = float(getattr(card, "start_time", float("inf")))
+        if not math.isfinite(anchor_time):
+            continue
+
+        snippet = _extract_context_snippet(card, subtitle_segments, anchor_time)
+        if not snippet:
+            continue
+
+        existing_norms = {
+            _normalize_compare_key(getattr(card, "subtitle", "")),
+            _normalize_compare_key(getattr(card, "title", "")),
+        }
+        existing_norms.update(_normalize_compare_key(item) for item in (getattr(card, "items", []) or []))
+        snippet_norm = _normalize_compare_key(snippet)
+        if snippet_norm in existing_norms:
+            continue
+
+        card.items = [snippet] + list(card.items or [])
+
+    return cards
 
 
 def _resolve_semantic_anchor(
