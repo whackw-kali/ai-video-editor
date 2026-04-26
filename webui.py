@@ -197,6 +197,67 @@ def ai_generate_cards(
         return DEFAULT_CARDS_JSON, f"❌ AI 生成失败:\n{traceback.format_exc()}"
 
 
+# ── 结果摘要 HTML 卡 ──────────────────────────────────────────────────
+_STYLE_COLORS = {
+    "tech":      "#0088ff",
+    "business":  "#5577bb",
+    "knowledge": "#22aa55",
+    "emotional": "#9966dd",
+    "podcast":   "#ee8822",
+    "auto":      "#555",
+}
+_STYLE_LABELS  = {"tech":"科技","business":"商业","knowledge":"知识",
+                  "emotional":"情绪","podcast":"播客","auto":"自动"}
+_PLATFORM_LABELS = {"youtube":"YouTube 16:9","douyin":"抖音 9:16",
+                    "wechat":"微信视频号 6:7","instagram":"Instagram 1:1"}
+
+def _build_result_html(
+    output_path: str,
+    num_cards: int,
+    num_subtitles: int,
+    style: str,
+    platform: str,
+    is_regen: bool = False,
+) -> str:
+    """构建结果区域的摘要 HTML 卡片"""
+    try:
+        size_mb = Path(output_path).stat().st_size / 1024 / 1024
+        size_str = f"{size_mb:.1f} MB"
+    except Exception:
+        size_str = "—"
+
+    col  = _STYLE_COLORS.get(style, "#555")
+    sl   = _STYLE_LABELS.get(style, style)
+    pl   = _PLATFORM_LABELS.get(platform, platform)
+    regen_tag = (
+        '<span style="background:#00c853;color:#fff;padding:1px 8px;'
+        'border-radius:10px;font-size:11px;margin-left:6px">⚡ 快速重渲染</span>'
+        if is_regen else ""
+    )
+    return f"""
+<div style="background:#12121e;border:1px solid #2a2a4a;border-radius:10px;
+            padding:12px 16px;margin:4px 0 8px;font-family:sans-serif;font-size:13px">
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <span style="color:#eee;font-weight:600">✅ 处理完成</span>
+    {regen_tag}
+    <span style="background:{col};color:#fff;padding:1px 10px;
+                 border-radius:10px;font-size:12px">{sl}</span>
+    <span style="color:#888">{pl}</span>
+  </div>
+  <div style="display:flex;gap:20px;margin-top:8px;color:#bbb">
+    <span>📋 {num_cards} 张卡片</span>
+    <span>🎙 {num_subtitles} 段字幕</span>
+    <span>📦 {size_str}</span>
+  </div>
+</div>"""
+
+_EMPTY_RESULT_HTML = (
+    '<div style="background:#12121e;border:1px solid #2a2a4a;border-radius:10px;'
+    'padding:12px 16px;margin:4px 0 8px;color:#555;font-size:13px;font-family:sans-serif">'
+    '⏳ 等待处理…</div>'
+)
+
+
 # ── 全自动一键处理 ────────────────────────────────────────────────────
 def _parse_brand_color(hex_str: str):
     """把 #RRGGBB 字符串转为 (R,G,B) tuple，失败返回 None"""
@@ -458,10 +519,15 @@ def auto_process_video(
         f"{music_report}\n"
         f"💾 卡片配置已保存: {yaml_save_path}"
     )
+    result_html = _build_result_html(
+        output_path, len(cards), len(subtitle_segments),
+        style=applied_style, platform=output_platform, is_regen=False,
+    )
     return (
         output_path, msg, auto_cards_json, auto_cards_preview,
         json.dumps(subtitle_segments, ensure_ascii=False),  # cache: subtitles
         yaml_text,                                           # cache: yaml
+        result_html,
     )
 
 
@@ -483,10 +549,10 @@ def auto_rerender_video(
         return (
             None,
             "⚠️ 没有缓存数据，请先点击「一键全自动处理」完整运行一遍。",
-            gr.update(), gr.update(),
+            gr.update(), gr.update(), _EMPTY_RESULT_HTML,
         )
     if video_file is None:
-        return None, "❌ 请先上传视频文件", gr.update(), gr.update()
+        return None, "❌ 请先上传视频文件", gr.update(), gr.update(), _EMPTY_RESULT_HTML
 
     video_path = _get_path(video_file)
     config = load_config()
@@ -497,7 +563,7 @@ def auto_rerender_video(
     try:
         subtitle_segments = json.loads(state_subtitles_json)
     except Exception as e:
-        return None, f"❌ 字幕缓存解析失败（{e}），请重新全量处理。", gr.update(), gr.update()
+        return None, f"❌ 字幕缓存解析失败（{e}），请重新全量处理。", gr.update(), gr.update(), _EMPTY_RESULT_HTML
 
     # ── 从缓存恢复卡片 ───────────────────────────────────────────────────
     progress(0.07, desc="🃏 恢复缓存信息卡...")
@@ -509,7 +575,7 @@ def auto_rerender_video(
         align_trigger_cards(cards, subtitle_segments)
     except Exception as e:
         import traceback
-        return None, f"❌ 卡片缓存解析失败:\n{traceback.format_exc()}", gr.update(), gr.update()
+        return None, f"❌ 卡片缓存解析失败:\n{traceback.format_exc()}", gr.update(), gr.update(), _EMPTY_RESULT_HTML
 
     # ── 字幕高亮色随主题同步 ─────────────────────────────────────────────
     try:
@@ -548,7 +614,7 @@ def auto_rerender_video(
         )
     except Exception:
         import traceback
-        return None, f"❌ 渲染失败:\n{traceback.format_exc()}", gr.update(), gr.update()
+        return None, f"❌ 渲染失败:\n{traceback.format_exc()}", gr.update(), gr.update(), _EMPTY_RESULT_HTML
 
     # ── 可选配乐 ─────────────────────────────────────────────────────────
     music_report = ""
@@ -593,7 +659,11 @@ def auto_rerender_video(
         f"🎨 风格: {applied_style} / 平台: {output_platform}"
         f"{music_report}"
     )
-    return output_path, msg, auto_cards_json, auto_cards_preview
+    result_html = _build_result_html(
+        output_path, len(cards), len(subtitle_segments),
+        style=applied_style, platform=output_platform, is_regen=True,
+    )
+    return output_path, msg, auto_cards_json, auto_cards_preview, result_html
 
 
 # ── 主视频处理函数 ─────────────────────────────────────────────────────
@@ -1188,8 +1258,23 @@ with gr.Blocks(
 
         with gr.Column(scale=1):
             auto_video_output = gr.Video(label="处理结果", interactive=False)
+
+            # ── 结果摘要卡 ──────────────────────────────────────────────
+            auto_result_html = gr.HTML(value=_EMPTY_RESULT_HTML)
+
+            # ── 风格一键快切 ────────────────────────────────────────────
+            gr.Markdown(
+                "<small style='color:#888'>🎨 **风格快切**：有缓存时直接重渲染，无需重新 AI 生成</small>"
+            )
+            with gr.Row():
+                btn_style_tech = gr.Button("🔬 科技", size="sm", variant="secondary")
+                btn_style_biz  = gr.Button("💼 商业", size="sm", variant="secondary")
+                btn_style_know = gr.Button("📚 知识", size="sm", variant="secondary")
+                btn_style_emo  = gr.Button("💭 情绪", size="sm", variant="secondary")
+                btn_style_pod  = gr.Button("🎙 播客", size="sm", variant="secondary")
+
             auto_status = gr.Textbox(
-                label="处理状态", lines=10, interactive=False, value="等待处理..."
+                label="处理详情", lines=5, interactive=False, value="等待处理..."
             )
             with gr.Accordion("🪄 本次自动生成的卡片配置", open=False):
                 auto_cards_editor = gr.Code(
@@ -1216,11 +1301,12 @@ with gr.Blocks(
           auto_enable_music, auto_music_key, auto_music_vol,
           auto_brand_color, auto_output_platform,
       ]
-      # 全量处理：输出含缓存 State
+      # 全量处理：输出含缓存 State + 结果卡
       auto_outputs = [
           auto_video_output, auto_status,
           auto_cards_editor, auto_cards_preview,
           state_subtitles, state_yaml,
+          auto_result_html,
       ]
       # 重渲染输入：只需视觉相关参数 + 两个缓存 State
       regen_inputs = [
@@ -1232,6 +1318,7 @@ with gr.Blocks(
       regen_outputs = [
           auto_video_output, auto_status,
           auto_cards_editor, auto_cards_preview,
+          auto_result_html,
       ]
 
       auto_btn.click(
@@ -1244,6 +1331,31 @@ with gr.Blocks(
         inputs=regen_inputs,
         outputs=regen_outputs,
       )
+
+      # 风格快切按钮：用当前缓存重渲染，只换风格
+      _style_quick_inputs = [
+          auto_video_input,
+          auto_brand_color, auto_output_platform,
+          auto_enable_music, auto_music_key, auto_music_vol,
+          state_subtitles, state_yaml,
+      ]
+      _style_quick_outputs = [
+          auto_video_output, auto_status,
+          auto_cards_editor, auto_cards_preview,
+          auto_result_html,
+      ]
+      for _btn, _sname in [
+          (btn_style_tech,  "tech"),
+          (btn_style_biz,   "business"),
+          (btn_style_know,  "knowledge"),
+          (btn_style_emo,   "emotional"),
+          (btn_style_pod,   "podcast"),
+      ]:
+          _btn.click(
+              fn=lambda *a, _s=_sname: auto_rerender_video(a[0], _s, *a[1:]),
+              inputs=_style_quick_inputs,
+              outputs=_style_quick_outputs,
+          )
 
      with gr.TabItem("⚙️ 手动 / 高级模式"):
       with gr.Row():
