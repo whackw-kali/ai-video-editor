@@ -1,5 +1,6 @@
 name: business_dark
 style: list
+font_preset: business
 surface:
   alpha: 0.93
   radius: 14

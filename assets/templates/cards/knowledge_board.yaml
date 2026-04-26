@@ -1,5 +1,6 @@
 name: knowledge_board
 style: steps
+font_preset: education
 surface:
   alpha: 0.92
   radius: 10

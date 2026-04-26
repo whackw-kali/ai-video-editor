@@ -1,47 +1,95 @@
 """
 字体加载工具 - 支持中英文混排双字体策略
-CJK字符使用 DroidSansFallback / PingFang 等
-ASCII/Latin 字符使用 DejaVuSans / Arial 等
+CJK字符使用 PingFang / Songti 等
+ASCII/Latin 字符使用 Helvetica / Georgia / Menlo 等
 """
 import os
 from pathlib import Path
 from PIL import ImageFont, ImageDraw
 
-# ---- 拉丁字体候选（按优先级）----
-LATIN_FONT_CANDIDATES = [
-    # macOS
-    "/Library/Fonts/Arial.ttf",
-    "/System/Library/Fonts/Helvetica.ttc",
-    "/Library/Fonts/Verdana.ttf",
-    # Linux
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-    "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
-    # Windows
-    "C:/Windows/Fonts/arial.ttf",
-    "C:/Windows/Fonts/calibri.ttf",
-]
+# ---- 拉丁字体候选（按家族）----
+LATIN_FONT_FAMILIES = {
+    "sans": [
+        # macOS
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/System/Library/Fonts/SFNS.ttf",
+        "/Library/Fonts/Arial.ttf",
+        "/System/Library/Fonts/Avenir.ttc",
+        # Linux
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+        # Windows
+        "C:/Windows/Fonts/arial.ttf",
+        "C:/Windows/Fonts/calibri.ttf",
+    ],
+    "serif": [
+        "/System/Library/Fonts/NewYork.ttf",
+        "/System/Library/Fonts/Times.ttc",
+        "/System/Library/Fonts/Supplemental/Georgia.ttf",
+        "/System/Library/Fonts/Palatino.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+        "C:/Windows/Fonts/times.ttf",
+        "C:/Windows/Fonts/georgia.ttf",
+    ],
+    "mono": [
+        "/System/Library/Fonts/Menlo.ttc",
+        "/System/Library/Fonts/SFNSMono.ttf",
+        "/System/Library/Fonts/Monaco.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "C:/Windows/Fonts/consola.ttf",
+    ],
+    "rounded": [
+        "/System/Library/Fonts/SFNSRounded.ttf",
+        "/System/Library/Fonts/Avenir.ttc",
+        "/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ],
+    "condensed": [
+        "/System/Library/Fonts/Avenir Next Condensed.ttc",
+        "/System/Library/Fonts/Supplemental/Arial Narrow.ttf",
+        "/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf",
+    ],
+}
 
-# ---- CJK 字体候选（按优先级）----
-CJK_FONT_CANDIDATES = [
-    # macOS
-    "/System/Library/Fonts/PingFang.ttc",
-    "/System/Library/Fonts/STHeiti Light.ttc",
-    "/Library/Fonts/Arial Unicode MS.ttf",
-    # Linux
-    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
-    "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
-    # Windows
-    "C:/Windows/Fonts/msyh.ttc",
-    "C:/Windows/Fonts/simhei.ttf",
-]
+# ---- CJK 字体候选（按家族）----
+CJK_FONT_FAMILIES = {
+    "sans": [
+        "/System/Library/Fonts/PingFang.ttc",
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        "/System/Library/Fonts/STHeiti Light.ttc",
+        "/Library/Fonts/Arial Unicode.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+        "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+        "C:/Windows/Fonts/msyh.ttc",
+        "C:/Windows/Fonts/simhei.ttf",
+    ],
+    "serif": [
+        "/System/Library/Fonts/Supplemental/Songti.ttc",
+        "/System/Library/Fonts/ヒラギノ明朝 ProN.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc",
+        "C:/Windows/Fonts/simsun.ttc",
+    ],
+    "rounded": [
+        "/System/Library/Fonts/SFNSRounded.ttf",
+        "/System/Library/Fonts/PingFang.ttc",
+        "/System/Library/Fonts/ヒラギノ丸ゴ ProN W4.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    ],
+    "mono": [
+        "/System/Library/Fonts/Monaco.ttf",
+        "/System/Library/Fonts/Menlo.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    ],
+}
 
 # 项目内置字体目录
 ASSET_FONT_DIR = Path(__file__).parent.parent.parent / "assets" / "fonts"
 
 
-def _find_first(candidates: list) -> str | None:
+def _find_first(candidates: list[str]) -> str | None:
     # 先查项目内置
     for f in ASSET_FONT_DIR.glob("*.tt*"):
         return str(f)
@@ -51,8 +99,14 @@ def _find_first(candidates: list) -> str | None:
     return None
 
 
-def get_latin_font(size: int) -> ImageFont.ImageFont:
-    path = _find_first(LATIN_FONT_CANDIDATES)
+def _resolve_family_candidates(family_map: dict[str, list[str]], family: str, fallback: str) -> list[str]:
+    if family in family_map:
+        return family_map[family]
+    return family_map[fallback]
+
+
+def get_latin_font(size: int, family: str = "sans") -> ImageFont.ImageFont:
+    path = _find_first(_resolve_family_candidates(LATIN_FONT_FAMILIES, family, "sans"))
     if path:
         try:
             return ImageFont.truetype(path, size)
@@ -61,8 +115,8 @@ def get_latin_font(size: int) -> ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
-def get_cjk_font(size: int) -> ImageFont.ImageFont:
-    path = _find_first(CJK_FONT_CANDIDATES)
+def get_cjk_font(size: int, family: str = "sans") -> ImageFont.ImageFont:
+    path = _find_first(_resolve_family_candidates(CJK_FONT_FAMILIES, family, "sans"))
     if path:
         try:
             return ImageFont.truetype(path, size)
@@ -71,9 +125,9 @@ def get_cjk_font(size: int) -> ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
-def get_font(size: int) -> "DualFont":
+def get_font(size: int, latin_family: str = "sans", cjk_family: str = "sans") -> "DualFont":
     """返回 DualFont 对象，自动按字符选择 CJK/Latin 字体"""
-    return DualFont(size)
+    return DualFont(size, latin_family=latin_family, cjk_family=cjk_family)
 
 
 def get_text_size(text: str, font) -> tuple[int, int]:
@@ -93,10 +147,12 @@ class DualFont:
     接口模拟 PIL ImageFont，支持 getsize / getbbox。
     """
 
-    def __init__(self, size: int):
+    def __init__(self, size: int, latin_family: str = "sans", cjk_family: str = "sans"):
         self.size = size
-        self._latin = get_latin_font(size)
-        self._cjk = get_cjk_font(size)
+        self.latin_family = latin_family
+        self.cjk_family = cjk_family
+        self._latin = get_latin_font(size, latin_family)
+        self._cjk = get_cjk_font(size, cjk_family)
 
     def _pick(self, char: str) -> ImageFont.ImageFont:
         """根据字符范围选择字体"""

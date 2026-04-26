@@ -1,5 +1,6 @@
 name: steps_minimal
 style: steps
+font_preset: education
 surface:
   alpha: 0.86
   radius: 16

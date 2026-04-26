@@ -1,0 +1,43 @@
+name: youth
+card_roles:
+  title:
+    size_scale: 1.05
+    latin_family: rounded
+    cjk_family: rounded
+  body:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans
+  label:
+    size_scale: 1.0
+    latin_family: rounded
+    cjk_family: rounded
+  number:
+    size_scale: 1.04
+    latin_family: rounded
+    cjk_family: rounded
+  stat:
+    size_scale: 1.1
+    latin_family: rounded
+    cjk_family: rounded
+  quote:
+    size_scale: 1.02
+    latin_family: rounded
+    cjk_family: rounded
+  deco:
+    size_scale: 1.02
+    latin_family: rounded
+    cjk_family: rounded
+title_card_roles:
+  big_title:
+    size_scale: 1.06
+    latin_family: rounded
+    cjk_family: rounded
+  label:
+    size_scale: 1.0
+    latin_family: rounded
+    cjk_family: rounded
+  desc:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans

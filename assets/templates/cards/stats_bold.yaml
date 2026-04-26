@@ -1,5 +1,6 @@
 name: stats_bold
 style: stats
+font_preset: tech
 surface:
   alpha: 0.94
   radius: 16

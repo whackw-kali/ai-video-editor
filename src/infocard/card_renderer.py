@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw
 from typing import Union, Optional
 
 from src.utils.font_helper import get_font, get_text_size, DualFont
+from src.utils.font_presets import load_font_presets
 from .card_data import InfoCard, TitleCard
 from .template_registry import load_card_templates
 
@@ -124,18 +125,22 @@ class InfoCardRenderer:
         self.radius     = c.get("border_radius", 12)
         self.bg_alpha   = c.get("bg_alpha", 0.90)
         self.border_w   = c.get("border_width", 1)
-
-        self.font_title = get_font(c.get("title_font_size", 30))
-        self.font_item  = get_font(c.get("subtitle_font_size", 20))
-        self.font_label = get_font(c.get("label_font_size", 16))
-        self.font_num   = get_font(c.get("list_number_font_size", 28))
-        self.font_stat  = get_font(72)   # stats 样式大数字
-        self.font_quote = get_font(26)   # quote 样式引言正文
-        self.font_deco  = get_font(52)   # quote 装饰引号
-
-        self.font_big       = get_font(t.get("big_font_size", 64))
-        self.font_big_label = get_font(t.get("label_font_size", 14))
-        self.font_big_desc  = get_font(t.get("desc_font_size", 18))
+        self.card_font_preset = c.get("font_preset", "default")
+        self.title_font_preset = t.get("font_preset", self.card_font_preset)
+        self.card_font_sizes = {
+            "title": c.get("title_font_size", 30),
+            "body": c.get("subtitle_font_size", 20),
+            "label": c.get("label_font_size", 16),
+            "number": c.get("list_number_font_size", 28),
+            "stat": c.get("stat_font_size", 72),
+            "quote": c.get("quote_font_size", 26),
+            "deco": c.get("quote_deco_font_size", 52),
+        }
+        self.title_font_sizes = {
+            "big_title": t.get("big_font_size", 64),
+            "label": t.get("label_font_size", 14),
+            "desc": t.get("desc_font_size", 18),
+        }
         self.cfg_title      = t
 
         self.max_h = int(self.h * 0.82) - self.top_offset
@@ -143,6 +148,9 @@ class InfoCardRenderer:
         # 品牌自定义色（可被外部覆盖）
         self.brand_color: Optional[tuple] = None
         self.templates = load_card_templates()
+        self.font_presets = load_font_presets()
+        self._font_bundle_cache: dict[str, dict] = {}
+        self._title_font_bundle_cache: dict[str, dict] = {}
 
     def _style(self, theme: str) -> dict:
         s = dict(THEME_STYLES.get(theme, THEME_STYLES["default"]))
@@ -156,6 +164,54 @@ class InfoCardRenderer:
         if not name:
             return {}
         return dict(self.templates.get(name, {}))
+
+    def _font_preset_name(self, card: InfoCard) -> str:
+        template = self._template(card)
+        return str(template.get("font_preset", self.card_font_preset) or "default")
+
+    def _font_preset(self, preset_name: str) -> dict:
+        return dict(self.font_presets.get(preset_name, self.font_presets.get("default", {})))
+
+    def _build_font(self, size: int, role_cfg: dict) -> DualFont:
+        scale = float(role_cfg.get("size_scale", 1.0))
+        latin_family = str(role_cfg.get("latin_family", "sans"))
+        cjk_family = str(role_cfg.get("cjk_family", "sans"))
+        final_size = max(10, int(round(size * scale)))
+        return get_font(final_size, latin_family=latin_family, cjk_family=cjk_family)
+
+    def _fonts(self, card: InfoCard) -> dict:
+        preset_name = self._font_preset_name(card)
+        if preset_name in self._font_bundle_cache:
+            return self._font_bundle_cache[preset_name]
+
+        preset = self._font_preset(preset_name)
+        roles = preset.get("card_roles", {})
+        bundle = {
+            "title": self._build_font(self.card_font_sizes["title"], roles.get("title", {})),
+            "body": self._build_font(self.card_font_sizes["body"], roles.get("body", {})),
+            "label": self._build_font(self.card_font_sizes["label"], roles.get("label", {})),
+            "number": self._build_font(self.card_font_sizes["number"], roles.get("number", {})),
+            "stat": self._build_font(self.card_font_sizes["stat"], roles.get("stat", {})),
+            "quote": self._build_font(self.card_font_sizes["quote"], roles.get("quote", {})),
+            "deco": self._build_font(self.card_font_sizes["deco"], roles.get("deco", {})),
+        }
+        self._font_bundle_cache[preset_name] = bundle
+        return bundle
+
+    def _title_fonts(self) -> dict:
+        preset_name = self.title_font_preset or "default"
+        if preset_name in self._title_font_bundle_cache:
+            return self._title_font_bundle_cache[preset_name]
+
+        preset = self._font_preset(preset_name)
+        roles = preset.get("title_card_roles", {})
+        bundle = {
+            "big_title": self._build_font(self.title_font_sizes["big_title"], roles.get("big_title", {})),
+            "label": self._build_font(self.title_font_sizes["label"], roles.get("label", {})),
+            "desc": self._build_font(self.title_font_sizes["desc"], roles.get("desc", {})),
+        }
+        self._title_font_bundle_cache[preset_name] = bundle
+        return bundle
 
     def _metrics(self, card: InfoCard) -> dict:
         style = getattr(card, "style", "list")
@@ -270,72 +326,73 @@ class InfoCardRenderer:
 
     def _card_height(self, card: InfoCard) -> int:
         m = self._metrics(card)
+        f = self._fonts(card)
         style = m["style_override"]
         h = m["padding_y"] * 2
 
         if style == "quote":
             # 装饰引号行 + 引言正文 + 分隔线 + 来源
-            _, qh = get_text_size("❝", self.font_deco)
+            _, qh = get_text_size("❝", f["deco"])
             h += qh + 4
-            lines = self._wrap(card.title or "", self.card_w - m["padding_x"] * 2 - 8, self.font_quote)
+            lines = self._wrap(card.title or "", self.card_w - m["padding_x"] * 2 - 8, f["quote"])
             for ln in lines:
-                _, lh = get_text_size(ln or "A", self.font_quote)
+                _, lh = get_text_size(ln or "A", f["quote"])
                 h += lh + 4
             if card.subtitle:
-                _, sh = get_text_size(card.subtitle, self.font_item)
+                _, sh = get_text_size(card.subtitle, f["body"])
                 h += sh + 12
             return h
 
         if style == "stats":
             if card.label:
-                _, lh = get_text_size(card.label, self.font_label)
+                _, lh = get_text_size(card.label, f["label"])
                 h += lh + m["label_gap"]
-            _, th = get_text_size(card.title or "A", self.font_item)
+            _, th = get_text_size(card.title or "A", f["body"])
             h += th + m["title_gap"]
             stat_text = card.items[0] if card.items else ""
-            _, sh = get_text_size(stat_text or "0", self.font_stat)
+            _, sh = get_text_size(stat_text or "0", f["stat"])
             h += sh + m["title_gap"]
             for item in card.items[1:]:
-                _, ih = get_text_size(item or "A", self.font_item)
+                _, ih = get_text_size(item or "A", f["body"])
                 h += ih + m["item_gap"]
             return h
 
         if style == "highlight":
             if card.label:
-                _, lh = get_text_size(card.label, self.font_label)
+                _, lh = get_text_size(card.label, f["label"])
                 h += lh + m["label_gap"]
-            _, th = get_text_size(card.title or "A", self.font_title)
+            _, th = get_text_size(card.title or "A", f["title"])
             h += th + m["title_gap"]
             for item in (card.items or []):
-                _, ih = get_text_size(item or "A", self.font_item)
+                _, ih = get_text_size(item or "A", f["body"])
                 h += ih + m["item_gap"]
             if card.subtitle and not card.items:
-                _, sh = get_text_size(card.subtitle, self.font_item)
+                _, sh = get_text_size(card.subtitle, f["body"])
                 h += sh + m["item_gap"]
             return h
 
         if style == "steps":
             if card.title:
-                _, th = get_text_size(card.title, self.font_label)
+                _, th = get_text_size(card.title, f["label"])
                 h += th + m["title_gap"]
             for item in (card.items or []):
-                _, nh = get_text_size("①", self.font_num)
-                _, ih = get_text_size(item or "A", self.font_item)
+                _, nh = get_text_size("①", f["number"])
+                _, ih = get_text_size(item or "A", f["body"])
                 h += max(nh, ih) + m["item_gap"] + 4
             return h
 
         # default: list
         if card.label:
-            _, lh = get_text_size(card.label, self.font_label)
+            _, lh = get_text_size(card.label, f["label"])
             h += lh + m["label_gap"]
-        _, nh = get_text_size("①", self.font_num)
-        _, th = get_text_size(card.title or "A", self.font_title)
+        _, nh = get_text_size("①", f["number"])
+        _, th = get_text_size(card.title or "A", f["title"])
         h += max(nh, th) + m["title_gap"] // 2
         for item in (card.items or []):
-            _, ih = get_text_size(item or "A", self.font_item)
+            _, ih = get_text_size(item or "A", f["body"])
             h += ih + m["item_gap"]
         if card.subtitle and not card.items:
-            _, sh = get_text_size(card.subtitle, self.font_item)
+            _, sh = get_text_size(card.subtitle, f["body"])
             h += sh + m["title_gap"]
         return h
 
@@ -378,6 +435,7 @@ class InfoCardRenderer:
         """在触发卡右上角绘制关键词角标（彩色小胶囊）"""
         s   = self._style(card.theme)
         m   = self._metrics(card)
+        f   = self._fonts(card)
         cx  = self._card_x(side) + x_offset  # 卡片左边缘 x
 
         layer = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
@@ -385,7 +443,7 @@ class InfoCardRenderer:
 
         # 计算角标文字和尺寸
         badge_text = f"{m['badge_prefix']}{keyword}"
-        bw, bh = get_text_size(badge_text, self.font_label)
+        bw, bh = get_text_size(badge_text, f["label"])
         bpad_x, bpad_y = 8, 4
         badge_w = bw + bpad_x * 2
         badge_h = bh + bpad_y * 2
@@ -402,7 +460,7 @@ class InfoCardRenderer:
         )
         # 角标文字（白色）
         _draw(draw, (badge_x + bpad_x, badge_y + bpad_y),
-              badge_text, self.font_label,
+              badge_text, f["label"],
               (255, 255, 255, int(255 * alpha)))
 
         return Image.alpha_composite(pil, layer)
@@ -420,6 +478,7 @@ class InfoCardRenderer:
                    list_num="", x_offset=0):
         s  = self._style(card.theme)
         m  = self._metrics(card)
+        f  = self._fonts(card)
         x  = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
 
@@ -437,39 +496,39 @@ class InfoCardRenderer:
         ty = y + m["padding_y"]
 
         if card.label:
-            _draw(draw, (tx, ty), card.label, self.font_label,
+            _draw(draw, (tx, ty), card.label, f["label"],
                   (*s["label"], int(255 * alpha)))
-            _, lh = get_text_size(card.label, self.font_label)
+            _, lh = get_text_size(card.label, f["label"])
             ty += lh + m["label_gap"]
 
         nw = 0
         if list_num:
-            _draw(draw, (tx, ty), list_num, self.font_num,
+            _draw(draw, (tx, ty), list_num, f["number"],
                   (*s["num"], int(255 * alpha)))
-            nw, nh = get_text_size(list_num, self.font_num)
+            nw, nh = get_text_size(list_num, f["number"])
             nw += m["list_number_gap"]
         else:
             nh = 0
 
-        _, th = get_text_size(card.title or "", self.font_title)
+        _, th = get_text_size(card.title or "", f["title"])
         title_y = ty + max(0, (nh - th) // 2)
         self._draw_hl(draw, card.title or "", tx + nw, title_y,
-                      self.font_title, s["title"], card.highlight_words, s["num"])
+                      f["title"], s["title"], card.highlight_words, s["num"])
         ty += max(nh, th) + m["title_gap"] // 2
 
         if card.items:
             for item in card.items:
                 dot_x = tx + nw
-                _draw(draw, (dot_x, ty), "· ", self.font_item,
+                _draw(draw, (dot_x, ty), "· ", f["body"],
                       (*s["dot"], int(220 * alpha)))
-                dw, _ = get_text_size("· ", self.font_item)
+                dw, _ = get_text_size("· ", f["body"])
                 self._draw_hl(draw, item, dot_x + dw, ty,
-                              self.font_item, s["item"],
+                              f["body"], s["item"],
                               card.highlight_words, s["num"])
-                _, ih = get_text_size(item or "A", self.font_item)
+                _, ih = get_text_size(item or "A", f["body"])
                 ty += ih + m["item_gap"]
         elif card.subtitle:
-            _draw(draw, (tx + nw, ty), card.subtitle, self.font_item,
+            _draw(draw, (tx + nw, ty), card.subtitle, f["body"],
                   (*s["sub"], int(220 * alpha)))
 
         return Image.alpha_composite(pil, layer)
@@ -479,6 +538,7 @@ class InfoCardRenderer:
     def _draw_quote(self, pil, card, side, y, card_h, alpha, x_offset=0):
         s  = self._style(card.theme)
         m  = self._metrics(card)
+        f  = self._fonts(card)
         x  = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
 
@@ -496,17 +556,17 @@ class InfoCardRenderer:
         ty = y + m["padding_y"]
 
         # 装饰引号
-        _draw(draw, (tx, ty), "❝", self.font_deco,
+        _draw(draw, (tx, ty), "❝", f["deco"],
               (*s["accent"], int(180 * alpha)))
-        _, qh = get_text_size("❝", self.font_deco)
+        _, qh = get_text_size("❝", f["deco"])
         ty += qh + 4
 
         # 引言正文（自动换行）
-        lines = self._wrap(card.title or "", self.card_w - m["padding_x"] * 2 - 8, self.font_quote)
+        lines = self._wrap(card.title or "", self.card_w - m["padding_x"] * 2 - 8, f["quote"])
         for ln in lines:
-            self._draw_hl(draw, ln, tx, ty, self.font_quote,
+            self._draw_hl(draw, ln, tx, ty, f["quote"],
                           s["title"], card.highlight_words, s["accent"])
-            _, lh = get_text_size(ln or "A", self.font_quote)
+            _, lh = get_text_size(ln or "A", f["quote"])
             ty += lh + 4
 
         # 分隔线 + 来源
@@ -515,7 +575,7 @@ class InfoCardRenderer:
             draw.line([tx, ty, x + self.card_w - m["padding_x"], ty],
                       fill=(*s["accent"], int(m["quote_separator_alpha"] * alpha)), width=1)
             ty += 8
-            _draw(draw, (tx, ty), f"— {card.subtitle}", self.font_item,
+            _draw(draw, (tx, ty), f"— {card.subtitle}", f["body"],
                   (*s["sub"], int(200 * alpha)))
 
         return Image.alpha_composite(pil, layer)
@@ -525,6 +585,7 @@ class InfoCardRenderer:
     def _draw_stats(self, pil, card, side, y, card_h, alpha, x_offset=0):
         s  = self._style(card.theme)
         m  = self._metrics(card)
+        f  = self._fonts(card)
         x  = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
 
@@ -543,32 +604,32 @@ class InfoCardRenderer:
 
         # 标签
         if card.label:
-            _draw(draw, (tx, ty), card.label, self.font_label,
+            _draw(draw, (tx, ty), card.label, f["label"],
                   (*s["label"], int(255 * alpha)))
-            _, lh = get_text_size(card.label, self.font_label)
+            _, lh = get_text_size(card.label, f["label"])
             ty += lh + m["label_gap"]
 
         # 指标名称（小字）
         if card.title:
-            _draw(draw, (tx, ty), card.title, self.font_item,
+            _draw(draw, (tx, ty), card.title, f["body"],
                   (*s["sub"], int(200 * alpha)))
-            _, th = get_text_size(card.title, self.font_item)
+            _, th = get_text_size(card.title, f["body"])
             ty += th + m["title_gap"]
 
         # 主数据（超大字，居中）
         stat_text = card.items[0] if card.items else ""
         if stat_text:
-            sw, sh = get_text_size(stat_text, self.font_stat)
+            sw, sh = get_text_size(stat_text, f["stat"])
             stat_x = x + (self.card_w - sw) // 2
-            _draw(draw, (stat_x, ty), stat_text, self.font_stat,
+            _draw(draw, (stat_x, ty), stat_text, f["stat"],
                   (*s["accent"], int(255 * alpha)))
             ty += sh + m["title_gap"]
 
         # 补充说明（items[1:]）
         for item in (card.items[1:] if card.items else []):
-            iw, ih = get_text_size(item or "A", self.font_item)
+            iw, ih = get_text_size(item or "A", f["body"])
             item_x = x + (self.card_w - iw) // 2
-            _draw(draw, (item_x, ty), item, self.font_item,
+            _draw(draw, (item_x, ty), item, f["body"],
                   (*s["item"], int(180 * alpha)))
             ty += ih + m["item_gap"]
 
@@ -579,6 +640,7 @@ class InfoCardRenderer:
     def _draw_highlight(self, pil, card, side, y, card_h, alpha, x_offset=0):
         s  = self._style(card.theme)
         m  = self._metrics(card)
+        f  = self._fonts(card)
         x  = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
 
@@ -597,26 +659,26 @@ class InfoCardRenderer:
         ty = y + m["padding_y"]
 
         if card.label:
-            _draw(draw, (tx, ty), card.label, self.font_label,
+            _draw(draw, (tx, ty), card.label, f["label"],
                   (*s["accent"], int(255 * alpha)))
-            _, lh = get_text_size(card.label, self.font_label)
+            _, lh = get_text_size(card.label, f["label"])
             ty += lh + m["label_gap"]
 
         self._draw_hl(draw, card.title or "", tx, ty,
-                      self.font_title, s["title"], card.highlight_words, s["accent"])
-        _, th = get_text_size(card.title or "A", self.font_title)
+                      f["title"], s["title"], card.highlight_words, s["accent"])
+        _, th = get_text_size(card.title or "A", f["title"])
         ty += th + m["title_gap"]
 
         # 要点（无项目符号，干净排列）
         if card.items:
             for item in card.items:
                 self._draw_hl(draw, item, tx, ty,
-                              self.font_item, s["item"],
+                              f["body"], s["item"],
                               card.highlight_words, s["accent"])
-                _, ih = get_text_size(item or "A", self.font_item)
+                _, ih = get_text_size(item or "A", f["body"])
                 ty += ih + m["item_gap"]
         elif card.subtitle:
-            _draw(draw, (tx, ty), card.subtitle, self.font_item,
+            _draw(draw, (tx, ty), card.subtitle, f["body"],
                   (*s["sub"], int(200 * alpha)))
 
         return Image.alpha_composite(pil, layer)
@@ -626,6 +688,7 @@ class InfoCardRenderer:
     def _draw_steps(self, pil, card, side, y, card_h, alpha, x_offset=0):
         s  = self._style(card.theme)
         m  = self._metrics(card)
+        f  = self._fonts(card)
         x  = self._card_x(side) + x_offset
         ba = self._bg_alpha(card, alpha)
 
@@ -644,15 +707,15 @@ class InfoCardRenderer:
 
         # 可选标题行
         if card.title:
-            _draw(draw, (tx, ty), card.title, self.font_label,
+            _draw(draw, (tx, ty), card.title, f["label"],
                   (*s["sub"], int(200 * alpha)))
-            _, th = get_text_size(card.title, self.font_label)
+            _, th = get_text_size(card.title, f["label"])
             ty += th + m["title_gap"]
 
         items = card.items or []
         step_nums = ["①","②","③","④","⑤","⑥","⑦","⑧","⑨","⑩"]
-        _, num_h  = get_text_size("①", self.font_num)
-        _, item_h = get_text_size("A", self.font_item)
+        _, num_h  = get_text_size("①", f["number"])
+        _, item_h = get_text_size("A", f["body"])
         row_h     = max(num_h, item_h) + m["item_gap"] + 4
 
         for i, item in enumerate(items):
@@ -664,13 +727,13 @@ class InfoCardRenderer:
             draw.ellipse([cx - nr, cy - nr, cx + nr, cy + nr],
                          fill=(*s["accent"], int(200 * alpha)))
             # 序号文字（白色）
-            nw, _ = get_text_size(num_str, self.font_num)
+            nw, _ = get_text_size(num_str, f["number"])
             _draw(draw, (cx - nw // 2, cy - num_h // 2), num_str,
-                  self.font_num, (255, 255, 255, int(255 * alpha)))
+                  f["number"], (255, 255, 255, int(255 * alpha)))
             # 步骤文字
             text_x = tx + nr * 2 + 10
             self._draw_hl(draw, item, text_x, ty + (row_h - item_h) // 2,
-                          self.font_item, s["item"],
+                          f["body"], s["item"],
                           card.highlight_words, s["accent"])
             # 连接线（除最后一步）
             if i < len(items) - 1:
@@ -687,6 +750,7 @@ class InfoCardRenderer:
                       gesture_offset, x_offset=0):
         t = self.cfg_title
         s = self._style(card.theme)
+        fonts = self._title_fonts()
         x = (self.w // 2 if side == "right" else t.get("left_margin", 24)) + x_offset
         y = t.get("top_margin", 60) + gesture_offset
 
@@ -695,20 +759,20 @@ class InfoCardRenderer:
         ta    = int(255 * alpha)
 
         if card.label:
-            _draw(draw, (x, y), card.label, self.font_big_label,
+            _draw(draw, (x, y), card.label, fonts["label"],
                   (*s["label"], ta))
-            _, lh = get_text_size(card.label, self.font_big_label)
+            _, lh = get_text_size(card.label, fonts["label"])
             y += lh + 8
 
         for line in card.big_title.split("\n"):
-            self._draw_hl(draw, line, x, y, self.font_big,
+            self._draw_hl(draw, line, x, y, fonts["big_title"],
                           s["title"], card.highlight_words, s["num"])
-            _, lh = get_text_size(line or "A", self.font_big)
+            _, lh = get_text_size(line or "A", fonts["big_title"])
             y += lh + 4
 
         if card.description:
             y += 12
-            _draw(draw, (x, y), card.description, self.font_big_desc,
+            _draw(draw, (x, y), card.description, fonts["desc"],
                   (*s["sub"], ta))
 
         return Image.alpha_composite(pil, layer)

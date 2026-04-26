@@ -1,5 +1,6 @@
 name: tech_glass
 style: highlight
+font_preset: tech
 surface:
   alpha: 0.78
   radius: 18

@@ -1,0 +1,43 @@
+name: default
+card_roles:
+  title:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans
+  body:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans
+  label:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans
+  number:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans
+  stat:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans
+  quote:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans
+  deco:
+    size_scale: 1.0
+    latin_family: serif
+    cjk_family: serif
+title_card_roles:
+  big_title:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans
+  label:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans
+  desc:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans

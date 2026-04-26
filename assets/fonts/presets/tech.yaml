@@ -1,0 +1,43 @@
+name: tech
+card_roles:
+  title:
+    size_scale: 1.02
+    latin_family: condensed
+    cjk_family: sans
+  body:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans
+  label:
+    size_scale: 0.95
+    latin_family: mono
+    cjk_family: sans
+  number:
+    size_scale: 1.0
+    latin_family: mono
+    cjk_family: sans
+  stat:
+    size_scale: 1.12
+    latin_family: mono
+    cjk_family: sans
+  quote:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans
+  deco:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans
+title_card_roles:
+  big_title:
+    size_scale: 1.02
+    latin_family: condensed
+    cjk_family: sans
+  label:
+    size_scale: 0.98
+    latin_family: mono
+    cjk_family: sans
+  desc:
+    size_scale: 1.0
+    latin_family: sans
+    cjk_family: sans
