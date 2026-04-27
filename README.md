@@ -16,7 +16,10 @@
 | 🤚 手势优先定位 | 有举手手势时，卡片跟随手势侧；无手势时跟随人脸对侧 |
 | 🎯 语音触发切换 | 识别「下一页」「重点」等指令词，自动调整卡片切换时机 |
 | 🎨 风格联动 | 模板 + 字体 + 动效 + 字幕高亮色整片联动，一键切科技/商业/知识/情绪/播客风格 |
+| 🧭 自动风格推荐 | 根据字幕内容 + 视频背景亮度/主色，自动推荐更合适的整片风格 |
 | 🧠 自动模板匹配 | 不手选模板时，也会按人物/数据/步骤/引用等语义自动分配卡片模板 |
+| ✂️ 智能节奏优化 | 识别长停顿 / 长静音 / 明显重说，预处理后再重算字幕和卡片时间线 |
+| 🔎 质量自检 + 自动修正 | 输出前自动检查答案行、颜色冲突、时长过短等问题，并先尝试修正常见问题 |
 | ✨ 人物美化 | 磨皮（双边滤波）+ 亮肤，仿微信美颜，羽化边缘自然融合 |
 | 🌅 背景光线处理 | CLAHE 自适应对比度 + 色温暖化，改善曝光不均 |
 | 🎵 自动配乐 | MiniMax Music 2.6，根据字幕情绪生成背景音乐并混入 |
@@ -82,11 +85,14 @@ python webui.py
 - 渲染输出（可选混入背景音乐）
 
 自动模式新增能力：
+- **智能节奏优化**：关闭 / 自然 / 紧凑；先去掉长停顿、长静音、明显重说，再重算整条时间线
+- **切口转场修复**：当预处理产生切口时，自动补轻转场，减少口播跳切突兀感
 - **卡片密度**：精简 / 标准 / 丰富
 - **表达强度**：稳重 / 平衡 / 抓眼
 - **自动策略**：保守 / 平衡 / 积极
 - **按当前偏好重生成**：看完一版后，直接切换偏好再出下一版
 - **自动结果导入手动编辑区**：把本次生成的卡片 JSON 一键导入高级模式继续细调
+- **质检报告**：生成后展示质量评分、问题清单，以及已自动修复的常见项
 
 ### ⚙️ 手动 / 高级模式
 
@@ -168,6 +174,133 @@ cards:
 
 ---
 
+## 🔄 核心工作流
+
+这套工具的主流程不是“先转字幕，再硬贴卡片”，而是一条完整的视频包装流水线：
+
+```text
+原视频
+  ↓
+（可选）智能节奏优化
+  - 删除长静音 / 长停顿 / 明显重说
+  - 必要时自动补轻转场
+  ↓
+Whisper 转录 + 字幕后处理
+  - 词级时间戳
+  - 过短碎段合并
+  - 已知人名 / 品牌 / 术语纠错
+  ↓
+AI 内容分析
+  - 生成标题卡 / 结构卡 / 提示卡
+  - 推断主题、风格、模板 hint、答案行
+  ↓
+Trigger 对齐与自动修正
+  - 首次提及优先
+  - 防剧透保护
+  - 手势 / 指向语义 / 人脸侧联动
+  - QA 自动修正常见问题
+  ↓
+视觉层装配
+  - 风格推荐 / 风格 preset
+  - 模板 / 字体 / 动效 / 自适应配色
+  - 平台画布（YouTube / 抖音 / 视频号 / Instagram）
+  ↓
+逐帧渲染输出
+  - 字幕
+  - 标题卡 / 结构卡 / 提示卡
+  - 人物美化 / 背景光线
+  - 背景音乐（可选）
+  ↓
+成片 + 质检报告 + 时间线预览
+```
+
+工作流的关键原则：
+- **先剪后算**：如果启用智能节奏优化，后续字幕、卡片、手势、风格判断都基于剪后时间线重新计算
+- **先自动修、再质检报**：会先尝试补答案行、延长过短 trigger、拉开字幕颜色，再给出报告
+- **优先避免剧透**：当 trigger 没有可靠锚点时，宁可少出，也不提前泄露信息
+
+---
+
+## 🏗️ 技术架构
+
+整体是“策略层 + 模板层 + 渲染层”的结构，不是单一脚本堆逻辑。
+
+### 1. 入口层
+
+- [main.py](/Users/june/claudeMov/ai-video-editor/main.py)
+  命令行入口，适合脚本化批处理、自动化流水线
+- [webui.py](/Users/june/claudeMov/ai-video-editor/webui.py)
+  Gradio 界面入口，适合一键自动处理和轻量微调
+
+### 2. 预处理与识别层
+
+- `src/subtitle/whisper_transcriber.py`
+  负责 Whisper 转录、词级时间戳、碎段合并、词典纠错
+- `src/face_detect/face_tracker.py`
+  负责人物区域估计，提供避脸定位依据
+- `src/face_detect/gesture_tracker.py`
+  负责举手 / 指向侧位判断
+- `src/utils/video_preprocessor.py`
+  负责长静音、长停顿、重说检测与预剪辑、转场修复
+
+### 3. 内容理解与策略层
+
+- `src/ai_generator/card_generator.py`
+  负责 AI 卡片生成、自动模式 Prompt、风格偏好注入
+- `src/ai_generator/trigger_time_aligner.py`
+  负责 trigger 卡对齐到真实提及时刻，过滤脏答案 / 指向残片 / 泛话
+- `src/ai_generator/trigger_engine.py`
+  负责语音触发词与切换时机微调
+- `src/utils/style_recommender.py`
+  根据字幕语义 + 视频背景，自动推荐最合适风格并给出自适应品牌色
+- `src/utils/template_matcher.py`
+  按人物 / 公司 / 概念 / 数据 / 步骤 / 引用等语义自动选模板
+- `src/utils/card_qa.py`
+  对答案行、时长、颜色冲突、布局风险等做输出前质检
+
+### 4. 视觉系统层
+
+- `src/infocard/card_renderer.py`
+  核心卡片渲染器，负责标题卡 / 结构卡 / 提示卡
+- `src/utils/font_presets.py`
+  字体方案注册与映射
+- `src/utils/animation_presets.py`
+  动效方案注册与映射
+- `src/utils/style_presets.py`
+  整片风格 preset，联动模板 / 字体 / 动效 / 字幕颜色
+- `assets/templates/cards/`
+  卡片模板资产（人物卡、对比卡、公司卡、概念卡等）
+- `assets/templates/styles/`
+  整片风格资产（tech / business / knowledge / emotional / podcast）
+
+### 5. 渲染与输出层
+
+- `src/video_processor.py`
+  串联全部模块：预处理、字幕、AI 卡片、手势/人脸、画布、逐帧渲染、音频合成
+- `src/utils/beauty_processor.py`
+  人物美化与背景光线增强
+- `ffmpeg`
+  负责音频拼接、编码输出、必要的平台适配收尾
+
+### 6. 架构示意
+
+```mermaid
+flowchart LR
+  A["Input Video"] --> B["Smart Pacing Preprocess"]
+  B --> C["Whisper + Subtitle Postprocess"]
+  C --> D["AI Card Generation"]
+  C --> E["Gesture / Face Analysis"]
+  D --> F["Trigger Alignment + QA Auto Fix"]
+  E --> F
+  F --> G["Style Recommendation"]
+  G --> H["Template / Font / Animation / Color Presets"]
+  H --> I["Video Processor Frame Rendering"]
+  I --> J["FFmpeg Audio Mix + Final Export"]
+  I --> K["QA Report + Timeline Preview"]
+```
+
+---
+
 ## 🎨 主题配色
 
 | 主题 | 适用场景 | 主色 |
@@ -214,6 +347,7 @@ cards:
 说明：
 - 如果你不手动指定 `template`，系统会根据卡片语义自动匹配
 - 如果你选择整片风格，模板会优先在该风格模板族内分配
+- 如果你选择 `auto` 风格，系统会先推荐最适合这条视频的风格，再结合视频背景做自适应配色
 
 ---
 
@@ -294,6 +428,11 @@ python main.py -i video.mp4 -o output/result.mp4 \
     --ai-provider deepseek --ai-key sk-xxx \
     --use-triggers \
     --music-key sk-cp-xxx
+
+# 启用智能节奏优化（先去停顿 / 重说，再重算字幕和卡片）
+python main.py -i video.mp4 -o output/result.mp4 \
+    --ai-provider deepseek --ai-key sk-xxx \
+    --preprocess natural --preprocess-transition auto
 ```
 
 ---
@@ -328,12 +467,15 @@ ai-video-editor/
 │   │   └── music_generator.py       # MiniMax 配乐
 │   └── utils/
 │       ├── beauty_processor.py      # 人物美化 + 背景光线处理
+│       ├── video_preprocessor.py    # 智能节奏优化（静音/重说/切口）
 │       ├── font_helper.py           # CJK + Latin 混排字体
 │       ├── animation.py             # 动画引擎
 │       ├── animation_presets.py     # 动效 preset 注册
 │       ├── font_presets.py          # 字体 preset 注册
 │       ├── style_presets.py         # 整片风格联动
+│       ├── style_recommender.py     # 自动风格推荐 + 背景自适应配色
 │       ├── template_matcher.py      # 自动模板匹配
+│       ├── card_qa.py               # 卡片质量自检 + 风险报告
 │       └── config_loader.py
 ├── assets/
 │   ├── fonts/
@@ -380,6 +522,7 @@ brew install ffmpeg
 - **v1.1.0** — 词级逐字高亮字幕（KTV 效果）、可视化时间轴编辑器
 - **v2.0.0** — 全自动一键模式、多主题配色、累积卡片列表、人物美化、背景光线、手势优先定位、字幕色温同步
 - **v2.1.0** — 模板系统、字体 preset、动效 preset、整片风格联动、自动模板匹配、自动模式偏好开关、重生成与自动结果导入微调
+- **v2.2.0** — 自动风格推荐、背景自适应配色、智能节奏优化、质检报告与常见问题自动修正、工作流与架构文档补全
 
 ---
 
