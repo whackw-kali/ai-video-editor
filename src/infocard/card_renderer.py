@@ -233,11 +233,11 @@ class InfoCardRenderer:
                 fill=(*accent, int(255 * alpha)),
             )
         elif accent_side == "top":
-            accent = self._blend_color(style["accent"], (255, 255, 255), 0.08)
+            accent = self._blend_color(style["accent"], (255, 255, 255), 0.02)
             draw.rounded_rectangle(
-                [x1 + 18, y1 + 14, x1 + min(134, int((x2 - x1) * 0.40)), y1 + 19],
+                [x1 + 18, y1 + 16, x1 + 62, y1 + 22],
                 radius=3,
-                fill=(*accent, int(255 * alpha)),
+                fill=(*style["accent"], int(212 * alpha)),
             )
 
     def _template(self, card: InfoCard) -> dict:
@@ -1330,10 +1330,8 @@ class InfoCardRenderer:
         draw.rounded_rectangle([panel[0] + 1, panel[1] + 1, panel[2] - 1, panel[3] - 1],
                                radius=27, outline=(255, 255, 255, int(16 * alpha)), width=1)
         draw.rounded_rectangle(panel, radius=28, outline=(*s["accent"], int(108 * alpha)), width=1)
-        draw.rounded_rectangle([panel[0] + 18, panel[1] + 16, panel[0] + 132, panel[1] + 22],
-                               radius=3, fill=(*s["accent"], int(220 * alpha)))
-        draw.rounded_rectangle([panel[0] + 18, panel[1] + 30, panel[2] - 18, min(panel[3] - 18, panel[1] + 74)],
-                               radius=18, fill=(255, 255, 255, int(12 * alpha)))
+        draw.rounded_rectangle([panel[0] + 18, panel[1] + 16, panel[0] + 86, panel[1] + 22],
+                               radius=3, fill=(*s["accent"], int(228 * alpha)))
 
         if card.label:
             _draw(draw, (x, y), card.label, fonts["label"],
