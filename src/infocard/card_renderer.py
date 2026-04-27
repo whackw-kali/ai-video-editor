@@ -522,8 +522,17 @@ class InfoCardRenderer:
                 _, ih = get_text_size(item or "A", f["body"])
                 h += ih + m["item_gap"]
             if answer_text:
-                _, ah = get_text_size(answer_text or "A", f["body"])
-                h += ah + m["item_gap"] + 12
+                tag_font = self._scaled_font(f["label"], 0.92)
+                answer_font = self._scaled_font(f["body"], 1.05)
+                label = answer_label or "提示"
+                lw, lh = get_text_size(label, tag_font)
+                chip_h = lh + 6
+                chip_w = lw + 14
+                answer_max_w = max(80, self.card_w - m["padding_x"] * 2 - chip_w - 10)
+                answer_lines = self._wrap(answer_text, answer_max_w, answer_font)
+                _, ah = get_text_size("A", answer_font)
+                h += chip_h + 10
+                h += len(answer_lines) * (ah + 2)
             return h
 
         if m["template_name"] == "compare_card":
@@ -939,7 +948,13 @@ class InfoCardRenderer:
             )
             _draw(draw, (text_x + 7, ty + 4), label, tag_font, (255, 255, 255, int(255 * alpha)))
             ans_x = text_x + chip_w + 10
-            self._draw_hl(draw, answer_text, ans_x, ty + 1, answer_font, s["accent"], card.highlight_words, s["title"])
+            answer_max_w = max(80, x + self.card_w - m["padding_x"] - ans_x)
+            answer_lines = self._wrap(answer_text, answer_max_w, answer_font)
+            line_y = ty + 1
+            for line in answer_lines:
+                self._draw_hl(draw, line, ans_x, line_y, answer_font, s["accent"], card.highlight_words, s["title"])
+                _, ah = get_text_size(line or "A", answer_font)
+                line_y += ah + 2
 
         return Image.alpha_composite(pil, layer)
 

@@ -82,6 +82,17 @@ def run_test():
     assert renderer._person_subtitle_and_items(person_card)[0] == "字节跳动创始人"
     assert renderer._card_height(person_card) > 120
 
+    long_answer_person = InfoCard(
+        title="查理·芒格",
+        template="person_card",
+        style="highlight",
+        subtitle="投资大师，巴菲特搭档",
+        items=["伯克希尔·哈撒韦副董事长"],
+    )
+    setattr(long_answer_person, "_answer_text", "强调“逆向思维”与“多元思维模型”，并长期坚持理性决策")
+    setattr(long_answer_person, "_answer_label", "理念")
+    assert renderer._card_height(long_answer_person) > renderer._card_height(person_card)
+
     compare_card = InfoCard(
         title="iPhone vs Android",
         template="compare_card",
