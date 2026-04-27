@@ -166,7 +166,7 @@ def apply_background_adaptive_style(config: dict, style_name: str, background_pr
 
     highlight = _parse_rgb(subtitle_cfg.get("highlight_color"), CONTRAST_PALETTES.get(style_name, CONTRAST_PALETTES["podcast"])[0])
     accent = _ensure_contrast(highlight, dominant, style_name)
-    upcoming = _mix(accent, (188, 194, 204), 0.62)
+    upcoming = _build_upcoming_color(accent, brightness)
 
     subtitle_cfg["highlight_color"] = list(accent)
     subtitle_cfg["upcoming_color"] = list(upcoming)
@@ -246,3 +246,11 @@ def _ensure_contrast(color: tuple[int, int, int], dominant: tuple[int, int, int]
             best = candidate
             best_dist = dist
     return best
+
+
+def _build_upcoming_color(accent: tuple[int, int, int], brightness: float) -> tuple[int, int, int]:
+    neutral = (134, 144, 156) if brightness > 150 else (160, 170, 184)
+    upcoming = _mix(accent, neutral, 0.84 if brightness > 150 else 0.76)
+    if _distance(accent, upcoming) < 72.0:
+        upcoming = neutral
+    return upcoming

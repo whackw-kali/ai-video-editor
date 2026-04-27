@@ -321,6 +321,7 @@ def _build_result_html(
     is_regen: bool = False,
     style_top3: list | None = None,
     style_reason: str = "",
+    preprocess_report: str = "",
 ) -> str:
     """构建结果区域的摘要 HTML 卡片"""
     try:
@@ -421,6 +422,16 @@ def _build_result_html(
             '</div>'
         )
 
+    preprocess_html = ""
+    if preprocess_report:
+        preprocess_html = (
+            '<div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.06);">'
+            '<div style="font-size:12px;color:#d6dfec;font-weight:600;margin-bottom:6px;">✂️ 智能节奏优化结果</div>'
+            f'<div style="background:#171d29;border:1px solid rgba(255,255,255,.05);border-radius:8px;'
+            f'padding:10px 12px;color:#9fb0c9;font-size:12px;line-height:1.6;">{preprocess_report}</div>'
+            '</div>'
+        )
+
     # ── Top3 候选推荐区域 ─────────────────────────────────────────────
     top3_html = ""
     if style_top3:
@@ -485,6 +496,7 @@ def _build_result_html(
     <span>🎙 {num_subtitles} 段字幕</span>
     <span>📦 {size_str}</span>
   </div>
+  {preprocess_html}
   {top3_html}
   {timeline_html}
 </div>"""
@@ -525,6 +537,89 @@ def _collect_term_candidates_with_dictionary(config: dict, cards, keywords):
     if whisper_cfg.get("known_terms_enabled", True):
         terms.extend(load_known_terms(whisper_cfg.get("known_terms_dict")))
     return terms
+
+
+def _sync_preprocess_transition(mode: str):
+    enabled = (mode or "off") != "off"
+    return gr.update(interactive=enabled)
+
+
+def _color_distance(a, b) -> float:
+    if not a or not b:
+        return 0.0
+    return sum((int(a[i]) - int(b[i])) ** 2 for i in range(3)) ** 0.5
+
+
+def _mix_color(a, b, amount: float):
+    amount = max(0.0, min(1.0, float(amount)))
+    return [int(round(a[i] + (b[i] - a[i]) * amount)) for i in range(3)]
+
+
+def _auto_fix_cards_and_config(cards, config: dict, video_duration: float):
+    from src.ai_generator.trigger_time_aligner import (
+        _extract_answer_from_existing_items,
+        _infer_answer_label,
+        _is_generic_context,
+        _is_low_quality_answer,
+        _is_question_like,
+        _looks_like_identity,
+        _normalize_existing_context_item,
+    )
+
+    video_duration = max(0.0, float(video_duration or 0.0))
+    subtitle_cfg = config.setdefault("subtitle", {})
+    highlight = subtitle_cfg.get("highlight_color")
+    upcoming = subtitle_cfg.get("upcoming_color")
+    if isinstance(highlight, (list, tuple)) and isinstance(upcoming, (list, tuple)) and len(highlight) >= 3 and len(upcoming) >= 3:
+        hl = [int(v) for v in highlight[:3]]
+        up = [int(v) for v in upcoming[:3]]
+        if _color_distance(hl, up) < 72.0:
+            bg_alpha = float(subtitle_cfg.get("bg_alpha", 0.84))
+            neutral = [134, 144, 156] if bg_alpha >= 0.9 else [160, 170, 184]
+            subtitle_cfg["upcoming_color"] = _mix_color(hl, neutral, 0.82 if bg_alpha >= 0.9 else 0.74)
+
+    for card in cards or []:
+        if getattr(card, "layer", "structure") != "trigger":
+            continue
+
+        raw_items = [str(item).strip() for item in (getattr(card, "items", []) or []) if str(item).strip()]
+        cleaned_items = []
+        for raw in raw_items:
+            item = _normalize_existing_context_item(raw)
+            if not item or _is_question_like(item) or _is_generic_context(item):
+                continue
+            cleaned_items.append(item)
+        if cleaned_items:
+            card.items = cleaned_items[:3]
+
+        if getattr(card, "template", "") == "person_card" and not (getattr(card, "subtitle", "") or "").strip():
+            for item in cleaned_items:
+                if _looks_like_identity(item):
+                    card.subtitle = item
+                    card.items = [v for v in card.items if v != item]
+                    break
+
+        answer_text = (getattr(card, "_answer_text", "") or "").strip()
+        if not answer_text or _is_low_quality_answer(answer_text):
+            fallback_answer = _extract_answer_from_existing_items(cleaned_items)
+            if not fallback_answer:
+                for item in cleaned_items:
+                    if _looks_like_identity(item):
+                        continue
+                    if _is_low_quality_answer(item):
+                        continue
+                    fallback_answer = item
+                    break
+            if fallback_answer and not _is_low_quality_answer(fallback_answer):
+                setattr(card, "_answer_text", fallback_answer)
+                source = " ".join(cleaned_items + [getattr(card, "title", ""), getattr(card, "trigger_keyword", "")])
+                setattr(card, "_answer_label", _infer_answer_label(source))
+
+        duration = float(getattr(card, "end_time", 0.0)) - float(getattr(card, "start_time", 0.0))
+        if video_duration > 0.0 and duration < 4.0:
+            card.end_time = min(video_duration, float(getattr(card, "start_time", 0.0)) + 4.0)
+
+    return cards, config
 
 
 def _build_auto_generation_direction(
@@ -713,6 +808,7 @@ def auto_process_video(
         effective_style_preset,
         background_profile,
     )
+    cards, config = _auto_fix_cards_and_config(cards, config, video_duration)
     applied_style = preset.get("name") if preset else effective_style_preset
 
     progress(0.42, desc=f"🎴 已生成 {len(cards)} 张信息卡（{theme} 主题 / {applied_style} 风格），开始渲染...")
@@ -811,6 +907,7 @@ def auto_process_video(
         style=applied_style, platform=output_platform,
         cards=cards, duration=video_duration, is_regen=False,
         style_top3=style_top3, style_reason=style_reason,
+        preprocess_report=preprocess_report,
     )
     return (
         output_path, msg, auto_cards_json, auto_cards_preview,
@@ -890,6 +987,8 @@ def auto_rerender_video(
         effective_style_preset,
         background_profile,
     )
+    video_duration = subtitle_segments[-1]["end"] if subtitle_segments else 60.0
+    cards, config = _auto_fix_cards_and_config(cards, config, video_duration)
     applied_style = preset.get("name") if preset else effective_style_preset
 
     progress(0.18, desc=f"🎬 开始渲染（{len(cards)} 张卡片 / {applied_style} 风格）...")
@@ -970,7 +1069,7 @@ def auto_rerender_video(
     result_html = _build_result_html(
         output_path, len(cards), len(subtitle_segments),
         style=applied_style, platform=output_platform,
-        cards=cards, duration=subtitle_segments[-1]["end"] if subtitle_segments else 60.0,
+        cards=cards, duration=video_duration,
         is_regen=True,
         style_top3=style_top3, style_reason=style_reason,
     )
@@ -1134,6 +1233,8 @@ def process_video(
         effective_style_preset,
         background_profile,
     )
+    video_duration = subtitle_segments[-1]["end"] if subtitle_segments else 60.0
+    cards, config = _auto_fix_cards_and_config(cards, config, video_duration)
     applied_style = preset.get("name") if preset else effective_style_preset
 
     progress(0.30, desc="开始处理视频帧...")
@@ -1519,7 +1620,7 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
                 with gr.Row():
                     auto_brand_color = gr.Textbox(
                         label="品牌主色（HEX，可选）",
-                        placeholder="#00D4FF",
+                        placeholder="留空时自动适配视频与风格",
                         lines=1,
                     )
                     auto_strategy_strength = gr.Dropdown(
@@ -1574,6 +1675,7 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
                         ],
                         value="auto",
                         label="切口转场修复",
+                        interactive=False,
                     )
                 with gr.Row():
                     auto_card_density = gr.Dropdown(
@@ -1667,6 +1769,12 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
       # 缓存状态：首次全量处理后存入，重生成时直接复用（跳过 Whisper + AI）
       state_subtitles = gr.State(value="")
       state_yaml      = gr.State(value="")
+
+      auto_preprocess_mode.change(
+          fn=_sync_preprocess_transition,
+          inputs=[auto_preprocess_mode],
+          outputs=[auto_preprocess_transition],
+      )
 
       auto_inputs = [
           auto_video_input, auto_ai_provider, auto_ai_key,
@@ -1787,6 +1895,7 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
                         ],
                         value="auto",
                         label="切口转场修复",
+                        interactive=False,
                     )
                 with gr.Row():
                     enable_correction = gr.Checkbox(
@@ -1945,7 +2054,7 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
                     )
                     brand_color_hex = gr.Textbox(
                         label="品牌主色（HEX，可选）",
-                        placeholder="#00D4FF",
+                        placeholder="留空时自动适配视频与风格",
                         lines=1,
                     )
                 gr.Markdown(
@@ -2079,6 +2188,12 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
             brand_color_hex, output_platform,
         ],
         outputs=[video_output, status_box],
+    )
+
+    preprocess_mode.change(
+        fn=_sync_preprocess_transition,
+        inputs=[preprocess_mode],
+        outputs=[preprocess_transition],
     )
 
 
