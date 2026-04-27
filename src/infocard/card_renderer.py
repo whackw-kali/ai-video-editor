@@ -927,12 +927,31 @@ class InfoCardRenderer:
             text_x = tx
             nh = 0
 
+        first_detail = True
         for idx, item in enumerate(detail_items[:2]):
             dot = "• " if idx == 0 and not list_num else "· "
             body_font = self._scaled_font(f["body"], 1.06)
-            _draw(draw, (text_x, ty), dot, body_font, (*s["dot"], int(228 * alpha)))
-            dw, _ = get_text_size(dot, body_font)
-            self._draw_hl(draw, item, text_x + dw, ty, body_font, s["item"], card.highlight_words, s["accent"])
+            if first_detail:
+                tag_font = self._scaled_font(f["label"], 0.9)
+                tag_text = "背景"
+                tw, th = get_text_size(tag_text, tag_font)
+                chip_h = th + 6
+                chip_w = tw + 14
+                draw.rounded_rectangle(
+                    [text_x, ty + 1, text_x + chip_w, ty + chip_h],
+                    radius=chip_h // 2,
+                    fill=(*self._blend_color(s["bg"], s["border"], 0.18), int(245 * alpha)),
+                    outline=(*self._blend_color(s["border"], (255, 255, 255), 0.08), int(160 * alpha)),
+                    width=1,
+                )
+                _draw(draw, (text_x + 7, ty + 4), tag_text, tag_font, (*s["sub"], int(255 * alpha)))
+                content_x = text_x + chip_w + 10
+                first_detail = False
+            else:
+                _draw(draw, (text_x, ty), dot, body_font, (*s["dot"], int(228 * alpha)))
+                dw, _ = get_text_size(dot, body_font)
+                content_x = text_x + dw
+            self._draw_hl(draw, item, content_x, ty, body_font, s["item"], card.highlight_words, s["accent"])
             _, ih = get_text_size(item or "A", body_font)
             ty += max(ih, nh) + m["item_gap"] + 2
 
