@@ -49,6 +49,7 @@ from src.utils.style_recommender import (
     recommend_style_preset,
     apply_background_adaptive_style,
 )
+from src.utils.video_preprocessor import preprocess_video_for_pacing
 
 OUTPUT_DIR = Path(__file__).parent / "output"
 OUTPUT_DIR.mkdir(exist_ok=True)
@@ -142,6 +143,49 @@ def _whisper_transcribe_kwargs(config: dict, whisper_model: str, whisper_lang: s
         "min_segment_duration": float(whisper_cfg.get("min_segment_duration", 0.6)),
         "max_merge_gap": float(whisper_cfg.get("max_merge_gap", 0.18)),
     }
+
+
+def _maybe_preprocess_video(
+    video_path: str,
+    subtitle_segments: list[dict],
+    config: dict,
+    preprocess_mode: str,
+    preprocess_transition: str,
+    whisper_model: str,
+    whisper_lang: str,
+    progress_base: float,
+    progress_span: float,
+    progress=gr.Progress(),
+) -> tuple[str, list[dict], str]:
+    if preprocess_mode == "off" or not video_path:
+        return video_path, subtitle_segments, ""
+
+    precut_dir = OUTPUT_DIR / ".precut"
+    precut_dir.mkdir(exist_ok=True)
+    precut_path = str(precut_dir / f"{Path(video_path).stem}_precut.mp4")
+
+    def _cb(pct: float, msg: str):
+        progress(progress_base + progress_span * pct, desc=msg)
+
+    result = preprocess_video_for_pacing(
+        video_path,
+        subtitle_segments,
+        precut_path,
+        mode=preprocess_mode,
+        transition_mode=preprocess_transition,
+        progress_callback=_cb,
+    )
+    if not result.edited:
+        return video_path, subtitle_segments, result.report
+
+    progress(progress_base + progress_span * 0.70, desc="✂️ 节奏优化完成，重新转录剪后视频...")
+    from src.subtitle.whisper_transcriber import transcribe_video
+    cache_dir = str(OUTPUT_DIR / ".subtitle_cache")
+    new_segments = transcribe_video(
+        result.video_path,
+        **_whisper_transcribe_kwargs(config, whisper_model, whisper_lang, cache_dir),
+    )
+    return result.video_path, new_segments, result.report
 
 
 def ai_generate_cards(
@@ -532,6 +576,8 @@ def auto_process_video(
     ai_api_key: str,
     whisper_model: str,
     whisper_lang: str,
+    preprocess_mode: str,
+    preprocess_transition: str,
     style_preset: str,
     card_density: str,
     expression_strength: str,
@@ -551,6 +597,7 @@ def auto_process_video(
         return None, "❌ 请填写 AI API Key（用于自动生成信息卡）"
 
     video_path = _get_path(video_file)
+    source_stem = Path(video_path).stem
     config = load_config()
     config["style_preset"] = style_preset
 
@@ -573,6 +620,19 @@ def auto_process_video(
 
     if not subtitle_segments:
         return None, "❌ 未获取到字幕内容，请检查视频是否有语音"
+
+    video_path, subtitle_segments, preprocess_report = _maybe_preprocess_video(
+        video_path,
+        subtitle_segments,
+        config,
+        preprocess_mode,
+        preprocess_transition,
+        whisper_model,
+        whisper_lang,
+        0.12,
+        0.10,
+        progress,
+    )
 
     progress(0.28, desc=f"✅ 转录完成（{len(subtitle_segments)} 段），AI 分析中...")
     effective_style_preset, style_reason, background_profile, style_top3 = _resolve_effective_style(
@@ -658,7 +718,7 @@ def auto_process_video(
     progress(0.42, desc=f"🎴 已生成 {len(cards)} 张信息卡（{theme} 主题 / {applied_style} 风格），开始渲染...")
 
     # ── 4. 处理视频 ───────────────────────────────────────────────────────
-    output_path = str(OUTPUT_DIR / f"auto_{Path(video_path).stem}.mp4")
+    output_path = str(OUTPUT_DIR / f"auto_{source_stem}.mp4")
 
     def on_progress(pct, msg):
         progress(0.42 + pct * 0.45, desc=msg)
@@ -740,6 +800,7 @@ def auto_process_video(
         f"🎨 背景自适应高亮: rgb{tuple(adaptive_color)}\n"
         f"⚙️ 偏好: 密度={card_density} / 表达={expression_strength} / 策略={strategy_strength}\n"
         f"🔑 关键词: {kw_str}"
+        f"{f'\\n{preprocess_report}' if preprocess_report else ''}"
         f"{trigger_report}"
         f"{music_report}\n"
         f"💾 卡片配置已保存: {yaml_save_path}"
@@ -923,6 +984,8 @@ def process_video(
     cards_json,
     whisper_model: str,
     whisper_lang: str,
+    preprocess_mode: str,
+    preprocess_transition: str,
     style_preset: str,
     disable_face: bool,
     disable_gesture: bool,
@@ -950,6 +1013,7 @@ def process_video(
     # 兼容 Gradio 新版（返回字符串路径）和旧版（返回文件对象）
     video_path = _get_path(video_file)
     srt_path   = _get_path(srt_file)
+    source_stem = Path(video_path).stem
 
     # 兼容新版 Gradio（gr.Code 可能返回 dict）
     cards_json = _coerce_str(cards_json)
@@ -989,6 +1053,19 @@ def process_video(
             progress(0.25, desc=f"转录完成，{len(subtitle_segments)} 段")
         except Exception as e:
             return None, f"⚠️ Whisper 转录失败（{e}），将跳过字幕继续处理"
+
+    video_path, subtitle_segments, preprocess_report = _maybe_preprocess_video(
+        video_path,
+        subtitle_segments,
+        config,
+        preprocess_mode,
+        preprocess_transition,
+        whisper_model,
+        whisper_lang,
+        0.18,
+        0.10,
+        progress,
+    )
 
     # ── AI 字幕校正（可选）──────────────────────────────────────────────
     if enable_correction and subtitle_segments and correction_api_key.strip():
@@ -1062,7 +1139,7 @@ def process_video(
     progress(0.30, desc="开始处理视频帧...")
 
     # ── 处理视频 ─────────────────────────────────────────────────────────
-    output_path = str(OUTPUT_DIR / f"output_{Path(video_path).stem}.mp4")
+    output_path = str(OUTPUT_DIR / f"output_{source_stem}.mp4")
 
     def on_progress(pct, msg):
         progress(0.30 + pct * 0.55, desc=msg)
@@ -1149,6 +1226,7 @@ def process_video(
         f"🎨 风格: {applied_style}\n"
         f"🧠 风格推荐: {style_reason}\n"
         f"🎨 背景自适应高亮: rgb{tuple(adaptive_color)}"
+        f"{f'\\n{preprocess_report}' if preprocess_report else ''}"
         f"{trigger_report}"
         f"{music_report}"
     )
@@ -1480,6 +1558,24 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
                         label="语言",
                     )
                 with gr.Row():
+                    auto_preprocess_mode = gr.Dropdown(
+                        choices=[
+                            ("关闭", "off"),
+                            ("自然（推荐）", "natural"),
+                            ("紧凑", "tight"),
+                        ],
+                        value="off",
+                        label="智能节奏优化",
+                    )
+                    auto_preprocess_transition = gr.Dropdown(
+                        choices=[
+                            ("自动补转场（推荐）", "auto"),
+                            ("关闭", "off"),
+                        ],
+                        value="auto",
+                        label="切口转场修复",
+                    )
+                with gr.Row():
                     auto_card_density = gr.Dropdown(
                         choices=[
                             ("标准（推荐）", "balanced"),
@@ -1500,6 +1596,9 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
                     )
                 gr.Markdown(
                     "<small style='color:#888'>品牌色会覆盖卡片主题色和字幕高亮色。竖屏模式需要 ffmpeg。</small>"
+                )
+                gr.Markdown(
+                    "<small style='color:#888'>智能节奏优化会先删长停顿/长静音/明显重说，再重新转录剪后视频；自然更稳，紧凑更利落。</small>"
                 )
                 with gr.Row():
                     auto_custom_vocab = gr.File(
@@ -1571,7 +1670,9 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
 
       auto_inputs = [
           auto_video_input, auto_ai_provider, auto_ai_key,
-          auto_whisper_model, auto_whisper_lang, auto_style_preset,
+          auto_whisper_model, auto_whisper_lang,
+          auto_preprocess_mode, auto_preprocess_transition,
+          auto_style_preset,
           auto_card_density, auto_expression_strength, auto_strategy_strength,
           auto_enable_music, auto_music_key, auto_music_vol,
           auto_brand_color, auto_output_platform,
@@ -1668,6 +1769,24 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
                         ],
                         value="auto",
                         label="视觉风格",
+                    )
+                with gr.Row():
+                    preprocess_mode = gr.Dropdown(
+                        choices=[
+                            ("关闭", "off"),
+                            ("自然（推荐）", "natural"),
+                            ("紧凑", "tight"),
+                        ],
+                        value="off",
+                        label="智能节奏优化",
+                    )
+                    preprocess_transition = gr.Dropdown(
+                        choices=[
+                            ("自动补转场（推荐）", "auto"),
+                            ("关闭", "off"),
+                        ],
+                        value="auto",
+                        label="切口转场修复",
                     )
                 with gr.Row():
                     enable_correction = gr.Checkbox(
@@ -1851,15 +1970,17 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
     #### ⚡ 全自动模式（推荐）
     1. 切换到「⚡ 全自动模式」标签页
     2. 上传视频，填入 AI API Key（DeepSeek / OpenAI / Qwen 任选）
-    3. 按需展开「🎨 输出设置」选择平台比例或填入品牌色
-    4. 点击「一键全自动处理」— 自动完成：转录字幕 → AI 分析内容 → 生成信息卡（含样式/动画）→ 人脸/手势定位 → 美化渲染 → 输出
+    3. 按需展开高级设置，选择“智能节奏优化”先去停顿 / 去重说
+    4. 选择平台比例或填入品牌色
+    5. 点击「一键全自动处理」— 自动完成：节奏优化 → 转录字幕 → AI 分析内容 → 生成信息卡（含样式/动画）→ 人脸/手势定位 → 美化渲染 → 输出
 
     #### ⚙️ 手动 / 高级模式
     1. 上传视频（MP4 / MOV / AVI 等）
-    2. 上传 SRT 字幕，或留空让 Whisper 自动转录
-    3. 信息卡（三选一）：直接编辑 JSON / 展开「🤖 AI 自动生成信息卡」填 Key 生成 / 留空只保留字幕
-    4. 按需配置高级选项（美化、平台、品牌色等）
-    5. 点击「🚀 开始处理」
+    2. 可先开启“智能节奏优化”，自动删长静音 / 卡顿 / 明显重说
+    3. 上传 SRT 字幕，或留空让 Whisper 自动转录
+    4. 信息卡（三选一）：直接编辑 JSON / 展开「🤖 AI 自动生成信息卡」填 Key 生成 / 留空只保留字幕
+    5. 按需配置高级选项（美化、平台、品牌色等）
+    6. 点击「🚀 开始处理」
 
     #### 📋 信息卡 JSON 格式（完整版）
     ```json
@@ -1922,6 +2043,8 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
     - **输出平台**：抖音/Shorts/Reels 选 9:16；微信视频号选 6:7；Instagram 选 1:1
     - **🎵 自动配乐**：MiniMax API Key，根据字幕情绪生成背景音乐并混入
     - **🤖 AI 字幕校正**：用 AI 修正 Whisper 错别字和专有名词（勾选后展开设置）
+    - **✂️ 智能节奏优化**：先删长停顿、长静音和明显重说，再对剪后视频重新转录；`自然` 更稳，`紧凑` 更利落
+    - **🔁 切口转场修复**：节奏优化后自动补轻微淡切，减少口播硬跳感
     """)
 
     # ── 事件绑定 ─────────────────────────────────────────────────────
@@ -1945,7 +2068,7 @@ with gr.Blocks(title="AI 视频剪辑工具") as demo:
         fn=process_video,
         inputs=[
             video_input, srt_input, cards_editor,
-            whisper_model, whisper_lang, style_preset,
+            whisper_model, whisper_lang, preprocess_mode, preprocess_transition, style_preset,
             disable_face, disable_gesture,
             use_trigger_engine,
             enable_music, music_api_key, music_volume,

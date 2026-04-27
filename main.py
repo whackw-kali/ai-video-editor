@@ -53,6 +53,7 @@ from src.utils.style_recommender import (
     recommend_style_preset,
     apply_background_adaptive_style,
 )
+from src.utils.video_preprocessor import preprocess_video_for_pacing
 
 
 def build_demo_cards() -> list:
@@ -111,6 +112,18 @@ def main():
     parser.add_argument("--no-face", action="store_true", help="禁用人脸检测")
     parser.add_argument("--keywords", nargs="+", default=[], help="字幕高亮关键词列表")
     parser.add_argument(
+        "--preprocess",
+        default="off",
+        choices=["off", "natural", "tight"],
+        help="视频前置节奏优化：off/natural/tight",
+    )
+    parser.add_argument(
+        "--preprocess-transition",
+        default="auto",
+        choices=["auto", "off"],
+        help="节奏优化后的切口转场：auto/off",
+    )
+    parser.add_argument(
         "--style-preset",
         dest="style_preset",
         default="auto",
@@ -152,6 +165,9 @@ def main():
     if args.whisper_model:
         config["whisper"]["model_size"] = args.whisper_model
     config["style_preset"] = args.style_preset
+    config.setdefault("video_preprocess", {})
+    config["video_preprocess"]["mode"] = args.preprocess
+    config["video_preprocess"]["transition"] = args.preprocess_transition
 
     # ── 获取字幕 ──────────────────────────────────────────────────────
     subtitle_segments = []
@@ -172,7 +188,34 @@ def main():
             max_merge_gap=float(whisper_cfg.get("max_merge_gap", 0.18)),
         )
     print(f"[Main] 字幕段数: {len(subtitle_segments)}")
-    background_profile = analyze_video_background(args.input)
+
+    source_video_path = args.input
+    if args.preprocess != "off":
+        preprocess_output = str(Path(args.output).parent / f"{Path(args.input).stem}_precut.mp4")
+        preprocess_result = preprocess_video_for_pacing(
+            args.input,
+            subtitle_segments,
+            preprocess_output,
+            mode=args.preprocess,
+            transition_mode=args.preprocess_transition,
+        )
+        if preprocess_result.report:
+            print(f"[Main] {preprocess_result.report}")
+        if preprocess_result.edited:
+            source_video_path = preprocess_result.video_path
+            subtitle_segments = transcribe_video(
+                source_video_path,
+                model_size=whisper_cfg.get("model_size", "base"),
+                language=whisper_cfg.get("language", "zh"),
+                cache_dir=cache_dir,
+                word_timestamps=bool(whisper_cfg.get("word_timestamps", True)),
+                merge_short_segments=bool(whisper_cfg.get("merge_short_segments", True)),
+                min_segment_duration=float(whisper_cfg.get("min_segment_duration", 0.6)),
+                max_merge_gap=float(whisper_cfg.get("max_merge_gap", 0.18)),
+            )
+            print(f"[Main] 预剪后字幕段数: {len(subtitle_segments)}")
+
+    background_profile = analyze_video_background(source_video_path)
     if args.style_preset == "auto":
         effective_style_preset, style_reason, _ = recommend_style_preset(
             subtitle_segments,
@@ -243,7 +286,7 @@ def main():
     # ── 处理视频 ──────────────────────────────────────────────────────
     processor = VideoProcessor(config)
     processor.process(
-        input_path=args.input,
+        input_path=source_video_path,
         output_path=args.output,
         subtitle_segments=subtitle_segments,
         cards=cards,
@@ -257,7 +300,7 @@ def main():
             import cv2
             from src.ai_generator.music_generator import MusicGenerator
 
-            cap = cv2.VideoCapture(args.input)
+            cap = cv2.VideoCapture(source_video_path)
             fps     = cap.get(cv2.CAP_PROP_FPS) or 30.0
             total_f = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
             cap.release()
