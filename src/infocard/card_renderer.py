@@ -120,7 +120,7 @@ class InfoCardRenderer:
 
         self.card_w     = int(self.w * c.get("width_ratio", 0.36))
         self.margin     = c.get("margin", 28)
-        self.card_gap   = c.get("card_gap", 8)
+        self.card_gap   = max(18, c.get("card_gap", 8))
         self.top_offset = c.get("top_offset", 80)
         self.px         = c.get("padding_x", 24)
         self.py         = c.get("padding_y", 18)
@@ -202,18 +202,18 @@ class InfoCardRenderer:
         bg_main = self._blend_color(style["bg"], (5, 8, 14), 0.16 if layer == "trigger" else 0.10)
         draw.rounded_rectangle(rect, radius=radius, fill=(*bg_main, int(255 * alpha)))
 
-        header_cap = self._blend_color(bg_main, (3, 6, 10), 0.18 if layer == "trigger" else 0.12)
+        header_cap = self._blend_color(bg_main, (3, 6, 10), 0.26 if layer == "trigger" else 0.18)
         draw.rounded_rectangle(
             [x1 + 2, y1 + 2, x2 - 2, min(y2 - 2, y1 + 28)],
             radius=max(6, radius - 2),
-            fill=(*header_cap, int(248 * alpha)),
+            fill=(*header_cap, int(255 * alpha)),
         )
 
-        edge_tint = self._blend_color(style["accent"], (255, 255, 255), 0.22)
+        edge_tint = self._blend_color(style["accent"], (255, 255, 255), 0.12)
         draw.rounded_rectangle(
             [x1 + 1, y1 + 1, x2 - 1, min(y2 - 1, y1 + 12)],
             radius=max(6, radius - 2),
-            fill=(*edge_tint, int((18 if layer == "trigger" else 12) * alpha)),
+            fill=(*edge_tint, int((10 if layer == "trigger" else 6) * alpha)),
         )
 
         inner_border = self._blend_color(style["border"], (255, 255, 255), 0.28)
@@ -759,9 +759,9 @@ class InfoCardRenderer:
         """触发卡保持更扎实的面板透明度，避免亮背景下发灰发飘。"""
         ratio = self._metrics(card)["bg_alpha"]
         if getattr(card, "layer", "structure") == "trigger":
-            ratio = max(ratio, 0.94)
+            ratio = max(ratio, 0.985)
         else:
-            ratio = max(ratio, 0.93)
+            ratio = max(ratio, 0.975)
         return int(ratio * alpha * 255)
 
     # ── 样式 1：list（默认要点列表）──────────────────────────────────────
@@ -867,7 +867,7 @@ class InfoCardRenderer:
 
         rect = [x, y, x + self.card_w, y + card_h]
         self._draw_card_surface(draw, rect, m["radius"], ba / 255.0, s, m["border_width"],
-                                layer="trigger", accent_side="top")
+                                layer="trigger", accent_side=None)
 
         tx = x + m["padding_x"]
         ty = y + m["padding_y"]
