@@ -1317,6 +1317,8 @@ class InfoCardRenderer:
         ta    = int(255 * alpha)
 
         title_lines = card.big_title.split("\n")
+        panel_max_w = int(self.w * 0.42)
+        desc_lines = []
         max_w = 0
         total_h = 0
         for line in title_lines:
@@ -1332,11 +1334,19 @@ class InfoCardRenderer:
         desc_h = 0
         desc_w = 0
         if card.description:
-            desc_w, desc_h = get_text_size(card.description, fonts["desc"])
+            desc_wrap_w = max(180, panel_max_w - 64)
+            desc_lines = self._wrap(card.description, desc_wrap_w, fonts["desc"])
+            for line in desc_lines:
+                lw, lh = get_text_size(line or "A", fonts["desc"])
+                desc_w = max(desc_w, lw)
+                desc_h += lh + 2
             total_h += desc_h + 18
-            max_w = max(max_w, desc_w)
+            max_w = max(max_w, min(desc_w, desc_wrap_w))
 
-        panel = [x - 28, y - 24, x + max_w + 48, y + total_h + 26]
+        panel_content_w = min(max_w, panel_max_w - 64)
+        panel_right = x + panel_content_w + 48
+
+        panel = [x - 28, y - 24, panel_right, y + total_h + 26]
         draw.rounded_rectangle(panel, radius=30, fill=(7, 12, 18, int(252 * alpha)))
         draw.rounded_rectangle(panel, radius=30, outline=(*s["border"], int(110 * alpha)), width=1)
 
@@ -1360,10 +1370,13 @@ class InfoCardRenderer:
             _, lh = get_text_size(line or "A", fonts["big_title"])
             y += lh + 6
 
-        if card.description:
+        if desc_lines:
             y += 18
-            _draw(draw, (x, y), card.description, fonts["desc"],
-                  ((*self._blend_color(s["sub"], s["title"], 0.24), ta)))
+            desc_fill = (*self._blend_color(s["sub"], s["title"], 0.24), ta)
+            for line in desc_lines:
+                _draw(draw, (x, y), line, fonts["desc"], desc_fill)
+                _, lh = get_text_size(line or "A", fonts["desc"])
+                y += lh + 2
 
         return Image.alpha_composite(pil, layer)
 
