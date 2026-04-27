@@ -7,6 +7,7 @@
 最近文档同步：
 - `README.md` 已补全当前产品能力说明，并新增“核心工作流”“技术架构”两节，覆盖智能节奏优化、自动风格推荐、背景自适应配色、QA 自动修正与主流程模块分层。
 - 已新增“值钱感视觉升级”文档基线，明确了视觉主路线、配色骨架、排版方案、三类卡片角色分工，以及真实视频截图验收法。
+- 已新增“接手开发注意事项”文档基线，明确项目虚拟环境、WebUI 启动方式、端口占用处理、测试运行方式与交接节奏。
 
 ## 1. 当前总体状态
 
@@ -306,6 +307,15 @@
 | `assets/templates/styles/` | 5 个风格 YAML |
 | `assets/animations/presets/` | 10 个动效 YAML |
 | `assets/fonts/presets/` | 5 个字体 YAML |
+
+## 5.1 环境与接手约束
+
+- 项目标准虚拟环境：`/Users/june/claudeMov/ai-video-editor/venv`
+- 推荐运行方式：优先使用 `venv/bin/python`，不要默认使用系统 Python
+- WebUI 默认端口：`7860`
+- 如果端口占用：优先使用 `GRADIO_SERVER_PORT=7861 ...` 方式换端口
+- 测试运行方式：以 `venv/bin/python tests/test_xxx.py` 为准，不要假设是标准 pytest 项目
+- 视觉相关改动必须做真实视频截图验收，不能只看测试通过
 
 ## 6. 最近重要提交（最新在前）
 
