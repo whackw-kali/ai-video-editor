@@ -195,19 +195,18 @@ class InfoCardRenderer:
     def _draw_card_surface(self, draw, rect, radius: int, alpha: float, style: dict, border_width: int,
                            layer: str = "structure", accent_side: str | None = None):
         x1, y1, x2, y2 = rect
-        shadow_alpha = int((82 if layer == "trigger" else 62) * alpha)
-        shadow_rect = [x1 + 5, y1 + 8, x2 + 5, y2 + 8]
+        shadow_alpha = int((104 if layer == "trigger" else 78) * alpha)
+        shadow_rect = [x1 + 6, y1 + 10, x2 + 6, y2 + 10]
         draw.rounded_rectangle(shadow_rect, radius=radius + 2, fill=(6, 8, 14, shadow_alpha))
 
-        bg_main = self._blend_color(style["bg"], (255, 255, 255), 0.03 if layer == "trigger" else 0.015)
+        bg_main = self._blend_color(style["bg"], (5, 8, 14), 0.16 if layer == "trigger" else 0.10)
         draw.rounded_rectangle(rect, radius=radius, fill=(*bg_main, int(255 * alpha)))
 
-        top_h = max(26, int((y2 - y1) * (0.18 if layer == "trigger" else 0.14)))
-        gloss_color = self._blend_color(style["accent"], (255, 255, 255), 0.55)
+        edge_tint = self._blend_color(style["accent"], (255, 255, 255), 0.22)
         draw.rounded_rectangle(
-            [x1 + 1, y1 + 1, x2 - 1, min(y2 - 1, y1 + top_h)],
+            [x1 + 1, y1 + 1, x2 - 1, min(y2 - 1, y1 + 12)],
             radius=max(6, radius - 2),
-            fill=(*gloss_color, int((42 if layer == "trigger" else 28) * alpha)),
+            fill=(*edge_tint, int((18 if layer == "trigger" else 12) * alpha)),
         )
 
         inner_border = self._blend_color(style["border"], (255, 255, 255), 0.28)
@@ -215,13 +214,13 @@ class InfoCardRenderer:
             draw.rounded_rectangle(
                 rect,
                 radius=radius,
-                outline=(*inner_border, int(205 * alpha)),
+                outline=(*inner_border, int(225 * alpha)),
                 width=border_width,
             )
             draw.rounded_rectangle(
                 [x1 + 1, y1 + 1, x2 - 1, y2 - 1],
                 radius=max(4, radius - 1),
-                outline=(255, 255, 255, int(18 * alpha)),
+                outline=(255, 255, 255, int(14 * alpha)),
                 width=1,
             )
 
@@ -234,11 +233,11 @@ class InfoCardRenderer:
                 fill=(*accent, int(255 * alpha)),
             )
         elif accent_side == "top":
-            accent = self._blend_color(style["accent"], (255, 255, 255), 0.15)
+            accent = self._blend_color(style["accent"], (255, 255, 255), 0.08)
             draw.rounded_rectangle(
-                [x1 + 14, y1 + 10, x1 + min(120, (x2 - x1) * 0.38), y1 + 15],
+                [x1 + 18, y1 + 14, x1 + min(134, int((x2 - x1) * 0.40)), y1 + 19],
                 radius=3,
-                fill=(*accent, int(235 * alpha)),
+                fill=(*accent, int(255 * alpha)),
             )
 
     def _template(self, card: InfoCard) -> dict:
@@ -750,10 +749,10 @@ class InfoCardRenderer:
         return Image.alpha_composite(pil, layer)
 
     def _bg_alpha(self, card, alpha: float) -> int:
-        """触发卡背景略透明（0.80），结构卡正常（0.90）"""
+        """触发卡保持更扎实的面板透明度，避免亮背景下发灰发飘。"""
         ratio = self._metrics(card)["bg_alpha"]
         if getattr(card, "layer", "structure") == "trigger":
-            ratio = min(ratio, 0.80)
+            ratio = max(ratio, 0.88)
         return int(ratio * alpha * 255)
 
     # ── 样式 1：list（默认要点列表）──────────────────────────────────────
@@ -1325,16 +1324,16 @@ class InfoCardRenderer:
             max_w = max(max_w, desc_w)
 
         panel = [x - 22, y - 18, x + max_w + 34, y + total_h + 18]
-        draw.rounded_rectangle([panel[0] + 8, panel[1] + 10, panel[2] + 8, panel[3] + 10],
-                               radius=28, fill=(6, 10, 16, int(72 * alpha)))
-        draw.rounded_rectangle(panel, radius=28, fill=(10, 14, 22, int(168 * alpha)))
+        draw.rounded_rectangle([panel[0] + 10, panel[1] + 12, panel[2] + 10, panel[3] + 12],
+                               radius=30, fill=(4, 8, 14, int(96 * alpha)))
+        draw.rounded_rectangle(panel, radius=28, fill=(9, 14, 22, int(208 * alpha)))
         draw.rounded_rectangle([panel[0] + 1, panel[1] + 1, panel[2] - 1, panel[3] - 1],
-                               radius=27, outline=(255, 255, 255, int(20 * alpha)), width=1)
-        draw.rounded_rectangle(panel, radius=28, outline=(*s["accent"], int(84 * alpha)), width=1)
-        draw.rounded_rectangle([panel[0] + 18, panel[1] + 16, panel[0] + 118, panel[1] + 22],
+                               radius=27, outline=(255, 255, 255, int(16 * alpha)), width=1)
+        draw.rounded_rectangle(panel, radius=28, outline=(*s["accent"], int(108 * alpha)), width=1)
+        draw.rounded_rectangle([panel[0] + 18, panel[1] + 16, panel[0] + 132, panel[1] + 22],
                                radius=3, fill=(*s["accent"], int(220 * alpha)))
-        draw.rounded_rectangle([panel[0] + 18, panel[1] + 26, panel[2] - 18, min(panel[3] - 18, panel[1] + 78)],
-                               radius=18, fill=(*self._blend_color(s["accent"], (255, 255, 255), 0.5), int(18 * alpha)))
+        draw.rounded_rectangle([panel[0] + 18, panel[1] + 30, panel[2] - 18, min(panel[3] - 18, panel[1] + 74)],
+                               radius=18, fill=(255, 255, 255, int(12 * alpha)))
 
         if card.label:
             _draw(draw, (x, y), card.label, fonts["label"],
@@ -1351,7 +1350,7 @@ class InfoCardRenderer:
         if card.description:
             y += 12
             _draw(draw, (x, y), card.description, fonts["desc"],
-                  ((242, 246, 252, ta)))
+                  ((232, 239, 247, ta)))
 
         return Image.alpha_composite(pil, layer)
 

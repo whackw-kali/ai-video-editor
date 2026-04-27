@@ -68,6 +68,22 @@ def run_test():
     )
     assert corrected[0]["text"].startswith("DeepSeek")
 
+    repaired = correct_subtitles_with_terms(
+        [{
+            "start": 2.0,
+            "end": 2.8,
+            "text": "他的歌颜就在这里",
+            "words": [
+                {"word": "他", "start": 2.0, "end": 2.1},
+                {"word": "的", "start": 2.1, "end": 2.15},
+                {"word": "歌颜", "start": 2.15, "end": 2.4},
+                {"word": "就在这里", "start": 2.4, "end": 2.8},
+            ],
+        }],
+        [],
+    )
+    assert repaired[0]["text"] == "他的格言就在这里"
+
     print("✅ Whisper 后处理测试通过")
 
 

@@ -22,6 +22,12 @@ from typing import Optional
 from difflib import SequenceMatcher
 import yaml
 
+_COMMON_TRANSCRIPT_REPAIRS = {
+    "歌颜": "格言",
+    "歌言": "格言",
+    "歌就言": "格言",
+}
+
 
 def transcribe_video(
     video_path: str,
@@ -277,8 +283,14 @@ def correct_subtitles_with_terms(
     用已知术语/人名对字幕做轻量自动修正。
     这是关键词驱动的转录纠正，不是在卡片层把谐音硬判成实体。
     """
-    if not segments or not terms:
+    if not segments:
         return segments
+    if not terms:
+        repaired_only = [_repair_segment(seg) for seg in segments]
+        changed = sum(1 for before, after in zip(segments, repaired_only) if before.get("text", "") != after.get("text", ""))
+        if changed:
+            print(f"[Whisper] 常见错词修正 {changed}/{len(segments)} 段字幕")
+        return repaired_only
 
     normalized_terms = []
     seen = set()
@@ -294,7 +306,7 @@ def correct_subtitles_with_terms(
 
     for seg in segments:
         words = list(seg.get("words") or [])
-        text = seg.get("text", "")
+        text = _repair_transcript_text(seg.get("text", ""))
         best = None
 
         for term, norm_term in normalized_terms:
@@ -303,7 +315,10 @@ def correct_subtitles_with_terms(
                 best = {"term": term, **candidate}
 
         if not best:
-            corrected.append(seg)
+            repaired_seg = _repair_segment(seg)
+            if repaired_seg["text"] != seg.get("text", ""):
+                changed += 1
+            corrected.append(repaired_seg)
             continue
 
         if words and best["kind"] == "words":
@@ -319,9 +334,9 @@ def correct_subtitles_with_terms(
                 + words[end_idx + 1:]
             )
             new_text = "".join(w["word"] for w in new_words)
-            corrected.append({**seg, "text": new_text, "words": new_words})
+            corrected.append(_repair_segment({**seg, "text": new_text, "words": new_words}))
         else:
-            corrected.append({**seg, "text": best["term"], "words": words})
+            corrected.append(_repair_segment({**seg, "text": best["term"], "words": words}))
         changed += 1
 
     if changed:
@@ -493,6 +508,32 @@ def _norm_term(text: str) -> str:
     text = (text or "").strip().lower()
     text = text.replace(" ", "")
     return text
+
+
+def _repair_transcript_text(text: str) -> str:
+    repaired = (text or "").strip()
+    for source, target in _COMMON_TRANSCRIPT_REPAIRS.items():
+        repaired = repaired.replace(source, target)
+    return repaired
+
+
+def _repair_segment(seg: dict) -> dict:
+    text = _repair_transcript_text(seg.get("text", ""))
+    if not seg.get("words"):
+        return {**seg, "text": text}
+
+    new_words = []
+    changed_words = False
+    for word in seg.get("words") or []:
+        repaired_word = _repair_transcript_text(word.get("word", ""))
+        if repaired_word != word.get("word", ""):
+            changed_words = True
+            new_words.append({**word, "word": repaired_word})
+        else:
+            new_words.append(word)
+    if changed_words:
+        text = "".join(w.get("word", "") for w in new_words).strip() or text
+    return {**seg, "text": text, "words": new_words}
 
 
 def _dedupe_terms(terms: list[str]) -> list[str]:

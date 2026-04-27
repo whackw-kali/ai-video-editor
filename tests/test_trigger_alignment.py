@@ -191,6 +191,30 @@ def run_test():
     assert cards[7].start_time == 60.68
     assert getattr(cards[7], "_spatial_hint", "") == "right"
 
+    dirty_segments = [
+        {
+            "start": 20.0,
+            "end": 20.4,
+            "text": "张一鸣",
+        },
+        {
+            "start": 20.5,
+            "end": 21.0,
+            "text": "他的歌言就在这里",
+        },
+    ]
+    dirty_card = InfoCard(
+        title="张一鸣",
+        trigger_keyword="张一鸣",
+        template="person_card",
+        items=["字节跳动创始人", "推崇延迟满足与长期主义"],
+        layer="trigger",
+        start_time=20.0,
+        end_time=26.0,
+    )
+    enrich_trigger_cards_with_context([dirty_card], dirty_segments)
+    assert getattr(dirty_card, "_answer_text", "") == "推崇延迟满足与长期主义"
+
     print("✅ 触发卡时间对齐测试通过")
 
 

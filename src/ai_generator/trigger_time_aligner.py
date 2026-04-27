@@ -53,6 +53,8 @@ _QUESTION_HINTS = [
 _GENERIC_CONTEXT_HINTS = [
     "哪些话", "什么话", "什么理念", "什么名言", "什么观点", "什么性格",
     "的理念", "的名言", "的言论", "的个性", "的性格", "的观点", "的思维",
+    "本次视频展示其个性与名言", "本次视频展示其名言与理念", "本次视频展示其言论与为人",
+    "本次视频展示其名言与思维", "本次视频展示其理念", "本次视频展示其个性",
 ]
 _IDENTITY_HINTS = [
     "创始人", "联合创始人", "ceo", "董事长", "副董事长", "总裁", "创办者", "创办人",
@@ -85,11 +87,39 @@ _ANSWER_PREFIX_PATTERNS = [
     r"^核心思维是",
     r"^核心理念是",
 ]
+_DIRTY_REPLACEMENTS = {
+    "歌言": "格言",
+    "歌颜": "格言",
+    "歌就言": "格言",
+    "歌就": "格言",
+}
+_LOW_QUALITY_ANSWER_HINTS = [
+    "格言就",
+    "名言就",
+    "理念就",
+    "观点就",
+    "性格就",
+    "个性就",
+    "格言就在这里",
+    "名言就在这里",
+    "理念就在这里",
+    "观点就在这里",
+    "性格就在这里",
+    "个性就在这里",
+]
 
 
 def _normalize_text(text: str) -> str:
     text = (text or "").strip().lower().translate(_DIGIT_MAP)
     return _PUNCT_RE.sub("", text)
+
+
+def _repair_noisy_text(text: str) -> str:
+    repaired = (text or "").strip()
+    for source, target in _DIRTY_REPLACEMENTS.items():
+        repaired = repaired.replace(source, target)
+    repaired = re.sub(r"\s+", " ", repaired).strip()
+    return repaired
 
 
 def _iter_candidates(card) -> list[str]:
@@ -147,7 +177,7 @@ def _normalize_compare_key(text: str) -> str:
 
 
 def _clean_context_text(text: str, remove_terms: list[str]) -> str:
-    cleaned = (text or "").strip()
+    cleaned = _repair_noisy_text(text)
     for term in sorted(remove_terms, key=len, reverse=True):
         if term:
             cleaned = cleaned.replace(term, " ")
@@ -171,7 +201,7 @@ def _looks_like_identity(text: str) -> bool:
 
 
 def _is_generic_context(text: str) -> bool:
-    stripped = (text or "").strip()
+    stripped = _repair_noisy_text(text)
     if not stripped:
         return True
     if stripped.startswith("的") and len(stripped) <= 6:
@@ -179,8 +209,26 @@ def _is_generic_context(text: str) -> bool:
     return any(token in stripped for token in _GENERIC_CONTEXT_HINTS)
 
 
+def _is_low_quality_answer(text: str) -> bool:
+    stripped = _repair_noisy_text(text)
+    if not stripped:
+        return True
+    normalized = _normalize_compare_key(stripped)
+    if len(normalized) < 3:
+        return True
+    if _is_question_like(stripped) or _is_generic_context(stripped):
+        return True
+    if any(token in stripped for token in _LOW_QUALITY_ANSWER_HINTS):
+        return True
+    if stripped.endswith(("就", "这里", "这边", "上边", "下边")) and len(stripped) <= 8:
+        return True
+    if re.fullmatch(r"[格名观理个性言点念就在这里]+", stripped):
+        return True
+    return False
+
+
 def _simplify_context_snippet(card, text: str) -> str:
-    snippet = (text or "").strip()
+    snippet = _repair_noisy_text(text)
     if not snippet:
         return ""
 
@@ -194,13 +242,17 @@ def _simplify_context_snippet(card, text: str) -> str:
     snippet = re.sub(r"^(关于|就是|其实|然后|那么|这个|这个人|他的|她的|它的)", "", snippet).strip()
     snippet = re.sub(r"[，。、“”‘’：:；;,.!?？！\-—~]+$", "", snippet).strip()
     snippet = re.sub(r"\s+", " ", snippet).strip()
+    if _is_low_quality_answer(snippet):
+        return ""
     return snippet
 
 
 def _normalize_existing_context_item(text: str) -> str:
-    item = (text or "").strip()
+    item = _repair_noisy_text(text)
     if not item:
         return ""
+    item = re.sub(r"^本次视频(?:展示|强调|提到)?其(?:名言|理念|言论|个性|性格|观点|思维|个性与名言|名言与理念|言论与为人)\s*$", "", item).strip()
+    item = re.sub(r"^本次视频(?:展示|强调|提到)?它的?(?:定位|作用|特点|含义|价值|理念|观点|思维)\s*$", "", item).strip()
     item = re.sub(r"^本次视频(?:展示|强调|提到)?其(?:名言|理念|言论|个性|性格|观点|思维)[：:]\s*", "", item).strip()
     item = re.sub(r"^本次视频(?:展示|强调|提到)?它的?(?:定位|作用|特点|含义|价值|理念|观点|思维)[：:]\s*", "", item).strip()
     item = re.sub(r"^本次视频(?:展示|强调|提到)[：:]\s*", "", item).strip()
@@ -217,7 +269,7 @@ def _extract_answer_from_existing_items(items: list[str]) -> str:
             continue
         if _looks_like_identity(item):
             continue
-        if _is_question_like(item) or _is_generic_context(item):
+        if _is_low_quality_answer(item):
             continue
         return item
     return ""
@@ -274,6 +326,8 @@ def _extract_context_snippet(card, subtitle_segments: list[dict], anchor_time: f
         cleaned = _clean_context_text(raw_text, remove_terms)
         norm = _normalize_compare_key(cleaned)
         if len(norm) < 3:
+            continue
+        if _is_low_quality_answer(cleaned):
             continue
         if norm in existing:
             continue
@@ -339,7 +393,7 @@ def enrich_trigger_cards_with_context(cards: list, subtitle_segments: list[dict]
             snippet = ""
         fallback_answer = _extract_answer_from_existing_items(raw_items)
         answer = snippet or fallback_answer
-        if answer and (_is_question_like(answer) or _is_generic_context(answer)):
+        if answer and _is_low_quality_answer(answer):
             answer = ""
         setattr(card, "_answer_text", "")
         setattr(card, "_answer_label", "")
