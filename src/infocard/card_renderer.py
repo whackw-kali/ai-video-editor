@@ -202,6 +202,13 @@ class InfoCardRenderer:
         bg_main = self._blend_color(style["bg"], (5, 8, 14), 0.16 if layer == "trigger" else 0.10)
         draw.rounded_rectangle(rect, radius=radius, fill=(*bg_main, int(255 * alpha)))
 
+        header_cap = self._blend_color(bg_main, (3, 6, 10), 0.18 if layer == "trigger" else 0.12)
+        draw.rounded_rectangle(
+            [x1 + 2, y1 + 2, x2 - 2, min(y2 - 2, y1 + 28)],
+            radius=max(6, radius - 2),
+            fill=(*header_cap, int(248 * alpha)),
+        )
+
         edge_tint = self._blend_color(style["accent"], (255, 255, 255), 0.22)
         draw.rounded_rectangle(
             [x1 + 1, y1 + 1, x2 - 1, min(y2 - 1, y1 + 12)],
@@ -715,7 +722,7 @@ class InfoCardRenderer:
 
     def _draw_trigger_badge(self, pil, card, side, y, card_h,
                             alpha, keyword, x_offset=0) -> Image.Image:
-        """在触发卡右上角绘制关键词角标（彩色小胶囊）"""
+        """在触发卡右上角绘制关键词角标（收进卡片内部，避免侵占上方间距）"""
         s   = self._style(card.theme)
         m   = self._metrics(card)
         f   = self._fonts(card)
@@ -731,9 +738,9 @@ class InfoCardRenderer:
         badge_w = bw + bpad_x * 2
         badge_h = bh + bpad_y * 2
 
-        # 角标位置：卡片右上角外侧（贴着卡片顶部右边缘）
-        badge_x = cx + self.card_w - badge_w - 6
-        badge_y = y - badge_h // 2
+        # 角标位置：卡片右上角内侧，避免与上方结构卡重叠
+        badge_x = cx + self.card_w - badge_w - 12
+        badge_y = y + 10
 
         # 胶囊背景
         draw.rounded_rectangle(
@@ -752,7 +759,9 @@ class InfoCardRenderer:
         """触发卡保持更扎实的面板透明度，避免亮背景下发灰发飘。"""
         ratio = self._metrics(card)["bg_alpha"]
         if getattr(card, "layer", "structure") == "trigger":
-            ratio = max(ratio, 0.88)
+            ratio = max(ratio, 0.94)
+        else:
+            ratio = max(ratio, 0.93)
         return int(ratio * alpha * 255)
 
     # ── 样式 1：list（默认要点列表）──────────────────────────────────────
