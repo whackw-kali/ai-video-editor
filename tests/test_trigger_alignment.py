@@ -215,6 +215,44 @@ def run_test():
     enrich_trigger_cards_with_context([dirty_card], dirty_segments)
     assert getattr(dirty_card, "_answer_text", "") == "推崇延迟满足与长期主义"
 
+    mao_segments = [
+        {
+            "start": 41.20,
+            "end": 43.00,
+            "text": "我们要说的是毛泽东",
+            "words": [
+                {"word": "我们", "start": 41.20, "end": 41.60},
+                {"word": "要说", "start": 41.60, "end": 42.10},
+                {"word": "的是", "start": 42.10, "end": 42.46},
+                {"word": "毛", "start": 42.46, "end": 42.58},
+                {"word": "泽", "start": 42.58, "end": 42.66},
+                {"word": "东", "start": 42.66, "end": 42.73},
+            ],
+        },
+        {
+            "start": 43.84,
+            "end": 45.06,
+            "text": "他是什么样的人",
+        },
+        {
+            "start": 45.06,
+            "end": 46.50,
+            "text": "然后他说过什么样的话",
+        },
+    ]
+    mao_card = InfoCard(
+        title="毛泽东",
+        trigger_keyword="毛泽东",
+        template="person_card",
+        items=["中国革命家、思想家", "新中国主要缔造者", "著作影响深远"],
+        layer="trigger",
+        start_time=44.1,
+        end_time=50.1,
+    )
+    align_trigger_cards([mao_card], mao_segments)
+    assert 42.4 <= mao_card.start_time <= 42.8
+    assert abs((mao_card.end_time - mao_card.start_time) - 6.0) < 1e-6
+
     print("✅ 触发卡时间对齐测试通过")
 
 

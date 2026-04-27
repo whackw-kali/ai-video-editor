@@ -55,6 +55,10 @@ _GENERIC_CONTEXT_HINTS = [
     "的理念", "的名言", "的言论", "的个性", "的性格", "的观点", "的思维",
     "本次视频展示其个性与名言", "本次视频展示其名言与理念", "本次视频展示其言论与为人",
     "本次视频展示其名言与思维", "本次视频展示其理念", "本次视频展示其个性",
+    "本次视频引用其名言与理念", "本次视频引用其名言", "本次视频引用其理念",
+    "本次视频聚焦其个性与名言", "本次视频聚焦其名言", "本次视频聚焦其理念",
+    "本次视频探讨其言论与影响", "本次视频探讨其言论", "本次视频探讨其影响",
+    "本次视频介绍其名言与理念", "本次视频介绍其观点", "本次视频介绍其理念",
 ]
 _IDENTITY_HINTS = [
     "创始人", "联合创始人", "ceo", "董事长", "副董事长", "总裁", "创办者", "创办人",
@@ -106,6 +110,12 @@ _LOW_QUALITY_ANSWER_HINTS = [
     "观点就在这里",
     "性格就在这里",
     "个性就在这里",
+    "就在我手",
+    "在我手",
+    "我手这里",
+    "就在这里",
+    "在这里",
+    "这边",
 ]
 
 
@@ -220,6 +230,8 @@ def _is_low_quality_answer(text: str) -> bool:
         return True
     if any(token in stripped for token in _LOW_QUALITY_ANSWER_HINTS):
         return True
+    if any(token in stripped for token in ("我手", "这里", "这边", "左边", "右边", "上边", "下边", "头顶")) and len(stripped) <= 10:
+        return True
     if stripped.endswith(("就", "这里", "这边", "上边", "下边")) and len(stripped) <= 8:
         return True
     if re.fullmatch(r"[格名观理个性言点念就在这里]+", stripped):
@@ -251,11 +263,11 @@ def _normalize_existing_context_item(text: str) -> str:
     item = _repair_noisy_text(text)
     if not item:
         return ""
-    item = re.sub(r"^本次视频(?:展示|强调|提到)?其(?:名言|理念|言论|个性|性格|观点|思维|个性与名言|名言与理念|言论与为人)\s*$", "", item).strip()
-    item = re.sub(r"^本次视频(?:展示|强调|提到)?它的?(?:定位|作用|特点|含义|价值|理念|观点|思维)\s*$", "", item).strip()
-    item = re.sub(r"^本次视频(?:展示|强调|提到)?其(?:名言|理念|言论|个性|性格|观点|思维)[：:]\s*", "", item).strip()
-    item = re.sub(r"^本次视频(?:展示|强调|提到)?它的?(?:定位|作用|特点|含义|价值|理念|观点|思维)[：:]\s*", "", item).strip()
-    item = re.sub(r"^本次视频(?:展示|强调|提到)[：:]\s*", "", item).strip()
+    item = re.sub(r"^本次视频(?:展示|强调|提到|引用|聚焦|探讨|介绍)?其(?:名言|理念|言论|个性|性格|观点|思维|个性与名言|名言与理念|言论与为人)\s*$", "", item).strip()
+    item = re.sub(r"^本次视频(?:展示|强调|提到|引用|聚焦|探讨|介绍)?它的?(?:定位|作用|特点|含义|价值|理念|观点|思维)\s*$", "", item).strip()
+    item = re.sub(r"^本次视频(?:展示|强调|提到|引用|聚焦|探讨|介绍)?其(?:名言|理念|言论|个性|性格|观点|思维)[：:]\s*", "", item).strip()
+    item = re.sub(r"^本次视频(?:展示|强调|提到|引用|聚焦|探讨|介绍)?它的?(?:定位|作用|特点|含义|价值|理念|观点|思维)[：:]\s*", "", item).strip()
+    item = re.sub(r"^本次视频(?:展示|强调|提到|引用|聚焦|探讨|介绍)[：:]\s*", "", item).strip()
     item = re.sub(r"^(他说过|她说过|他强调|她强调|他说|她说)[：:]\s*", "", item).strip()
     item = re.sub(r"[，。、“”‘’：:；;,.!?？！\-—~]+$", "", item).strip()
     item = re.sub(r"\s+", " ", item).strip()
