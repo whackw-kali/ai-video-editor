@@ -1,32 +1,32 @@
 name: knowledge
 force_theme: true
 theme:
-  default: tutorial
-  title: tutorial
-  structure: tutorial
-  trigger: tutorial
+  default: knowledge
+  title: knowledge
+  structure: knowledge
+  trigger: knowledge
 config_overrides:
   subtitle:
-    highlight_color: [86, 196, 136]
-    upcoming_color: [152, 182, 166]
-    bg_color: [9, 17, 14]
-    bg_alpha: 0.87
-    bar_height_ratio: 0.112
+    highlight_color: [146, 217, 191]
+    upcoming_color: [170, 182, 177]
+    bg_color: [7, 12, 14]
+    bg_alpha: 0.92
+    bar_height_ratio: 0.118
   infocard:
     font_preset: education
     structure_animation_preset: knowledge_unfold
     trigger_animation_preset: knowledge_unfold
-    width_ratio: 0.39
-    border_radius: 18
-    bg_alpha: 0.90
-    padding_x: 30
-    padding_y: 22
-    title_font_size: 32
+    width_ratio: 0.40
+    border_radius: 20
+    bg_alpha: 0.98
+    padding_x: 32
+    padding_y: 24
+    title_font_size: 34
     subtitle_font_size: 19
   title_card:
     font_preset: education
     animation_preset: knowledge_unfold
-    big_font_size: 66
+    big_font_size: 70
     top_margin: 62
     left_margin: 26
     desc_font_size: 19
