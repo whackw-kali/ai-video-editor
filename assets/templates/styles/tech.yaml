@@ -29,7 +29,7 @@ config_overrides:
     big_font_size: 72
     top_margin: 56
     left_margin: 22
-    desc_font_size: 17
+    desc_font_size: 19
 template_map:
   structure:
     list: tech_hud

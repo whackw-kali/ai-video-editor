@@ -287,16 +287,24 @@ def _extract_answer_from_existing_items(items: list[str]) -> str:
     return ""
 
 
-def _infer_answer_label(text: str, fallback: str = "提示") -> str:
+def _infer_answer_label(text: str, fallback: str = "要点") -> str:
     raw = (text or "").strip()
+    if any(token in raw for token in ("座右铭", "左右铭")):
+        return "座右铭"
     if any(token in raw for token in ("名言", "格言", "说过", "常说", "经常说")):
         return "名言"
+    if any(token in raw for token in ("做过", "经历", "事件", "故事", "案例", "成就", "贡献")):
+        return "事件"
     if any(token in raw for token in ("性格", "个性", "特点")):
         return "性格"
     if any(token in raw for token in ("理念", "观点", "思维", "主张", "强调", "认为")):
         return "理念"
+    if any(token in raw for token in ("做法", "方法", "路径", "策略", "打法")):
+        return "做法"
     if any(token in raw for token in ("公司", "平台", "组织", "产品")):
         return "信息"
+    if any(token in raw for token in ("是谁", "身份", "人物")):
+        return "身份"
     return fallback
 
 

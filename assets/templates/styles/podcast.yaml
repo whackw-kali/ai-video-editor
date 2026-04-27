@@ -30,7 +30,7 @@ config_overrides:
     big_font_size: 62
     top_margin: 68
     left_margin: 30
-    desc_font_size: 17
+    desc_font_size: 19
 template_map:
   structure:
     list: podcast_note

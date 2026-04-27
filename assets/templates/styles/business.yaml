@@ -29,7 +29,7 @@ config_overrides:
     big_font_size: 76
     top_margin: 52
     left_margin: 26
-    desc_font_size: 16
+    desc_font_size: 18
 template_map:
   structure:
     list: business_brief

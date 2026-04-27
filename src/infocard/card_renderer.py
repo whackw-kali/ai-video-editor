@@ -929,17 +929,18 @@ class InfoCardRenderer:
 
         for idx, item in enumerate(detail_items[:2]):
             dot = "• " if idx == 0 and not list_num else "· "
-            _draw(draw, (text_x, ty), dot, f["body"], (*s["dot"], int(220 * alpha)))
-            dw, _ = get_text_size(dot, f["body"])
-            self._draw_hl(draw, item, text_x + dw, ty, f["body"], s["item"], card.highlight_words, s["accent"])
-            _, ih = get_text_size(item or "A", f["body"])
+            body_font = self._scaled_font(f["body"], 1.06)
+            _draw(draw, (text_x, ty), dot, body_font, (*s["dot"], int(228 * alpha)))
+            dw, _ = get_text_size(dot, body_font)
+            self._draw_hl(draw, item, text_x + dw, ty, body_font, s["item"], card.highlight_words, s["accent"])
+            _, ih = get_text_size(item or "A", body_font)
             ty += max(ih, nh) + m["item_gap"] + 2
 
         if answer_text:
             ty += 10
-            tag_font = self._scaled_font(f["label"], 0.92)
-            answer_font = self._scaled_font(f["body"], 1.05)
-            label = answer_label or "提示"
+            tag_font = self._scaled_font(f["label"], 1.02)
+            answer_font = self._scaled_font(f["body"], 1.14)
+            label = answer_label or "要点"
             lw, lh = get_text_size(label, tag_font)
             chip_h = lh + 6
             chip_w = lw + 14
@@ -1362,7 +1363,7 @@ class InfoCardRenderer:
         if card.description:
             y += 18
             _draw(draw, (x, y), card.description, fonts["desc"],
-                  ((*s["sub"], ta)))
+                  ((*self._blend_color(s["sub"], s["title"], 0.24), ta)))
 
         return Image.alpha_composite(pil, layer)
 
