@@ -21,77 +21,77 @@ THEME_STYLES = {
     "tech": {
         "bg":      (9, 16, 28),
         "border":  (76, 170, 255),
-        "title":   (239, 247, 255),
-        "sub":     (151, 189, 222),
-        "label":   (98, 184, 255),
-        "num":     (98, 184, 255),
-        "item":    (201, 222, 244),
-        "dot":     (98, 184, 255),
+        "title":   (247, 250, 252),
+        "sub":     (155, 171, 191),
+        "label":   (95, 198, 240),
+        "num":     (95, 198, 240),
+        "item":    (217, 226, 236),
+        "dot":     (95, 198, 240),
         "accent":  (76, 170, 255),
     },
     "tutorial": {
         "bg":      (13, 21, 18),
         "border":  (86, 196, 136),
-        "title":   (238, 248, 240),
-        "sub":     (159, 200, 176),
+        "title":   (247, 250, 248),
+        "sub":     (159, 182, 170),
         "label":   (102, 205, 148),
         "num":     (102, 205, 148),
-        "item":    (210, 230, 218),
+        "item":    (219, 229, 223),
         "dot":     (102, 205, 148),
         "accent":  (86, 196, 136),
     },
     "inspirational": {
         "bg":      (25, 17, 10),
         "border":  (227, 158, 77),
-        "title":   (251, 241, 224),
-        "sub":     (214, 181, 139),
+        "title":   (249, 245, 237),
+        "sub":     (181, 165, 146),
         "label":   (238, 171, 84),
         "num":     (238, 171, 84),
-        "item":    (238, 219, 187),
+        "item":    (231, 221, 207),
         "dot":     (238, 171, 84),
         "accent":  (227, 158, 77),
     },
     "emotional": {
         "bg":      (27, 15, 18),
         "border":  (224, 116, 124),
-        "title":   (255, 239, 239),
-        "sub":     (228, 176, 176),
+        "title":   (250, 244, 244),
+        "sub":     (188, 162, 165),
         "label":   (235, 130, 138),
         "num":     (235, 130, 138),
-        "item":    (241, 209, 209),
+        "item":    (229, 217, 219),
         "dot":     (235, 130, 138),
         "accent":  (224, 116, 124),
     },
     "celebration": {
         "bg":      (28, 12, 20),
         "border":  (255, 113, 147),
-        "title":   (255, 237, 241),
-        "sub":     (230, 174, 189),
+        "title":   (250, 242, 244),
+        "sub":     (190, 164, 171),
         "label":   (255, 132, 162),
         "num":     (255, 132, 162),
-        "item":    (244, 210, 220),
+        "item":    (232, 216, 220),
         "dot":     (255, 132, 162),
         "accent":  (255, 113, 147),
     },
     "business": {
         "bg":      (15, 18, 24),
         "border":  (92, 138, 204),
-        "title":   (242, 245, 250),
-        "sub":     (168, 181, 203),
-        "label":   (110, 156, 221),
-        "num":     (110, 156, 221),
-        "item":    (211, 220, 234),
-        "dot":     (110, 156, 221),
+        "title":   (247, 249, 252),
+        "sub":     (154, 167, 183),
+        "label":   (125, 188, 226),
+        "num":     (125, 188, 226),
+        "item":    (217, 224, 232),
+        "dot":     (125, 188, 226),
         "accent":  (92, 138, 204),
     },
     "knowledge": {
         "bg":      (8, 14, 16),
         "border":  (93, 128, 118),
-        "title":   (248, 244, 236),
-        "sub":     (181, 191, 183),
+        "title":   (247, 249, 245),
+        "sub":     (160, 173, 166),
         "label":   (146, 217, 191),
         "num":     (146, 217, 191),
-        "item":    (229, 233, 228),
+        "item":    (219, 226, 221),
         "dot":     (146, 217, 191),
         "accent":  (111, 203, 170),
     },
@@ -99,10 +99,10 @@ THEME_STYLES = {
         "bg":      (18, 20, 28),
         "border":  (102, 122, 156),
         "title":   (247, 249, 252),
-        "sub":     (175, 186, 204),
+        "sub":     (160, 171, 188),
         "label":   (92, 183, 232),
         "num":     (92, 183, 232),
-        "item":    (213, 219, 229),
+        "item":    (216, 223, 232),
         "dot":     (92, 183, 232),
         "accent":  (92, 183, 232),
     },
@@ -797,7 +797,7 @@ class InfoCardRenderer:
                 self._draw_hl(draw, line, tx + nw, line_y,
                               f["title"], s["title"], card.highlight_words, s["num"])
             line_y += title_heights[idx] + 2
-        ty += max(nh, title_block_h) + m["title_gap"] // 2 + 4
+        ty += max(nh, title_block_h) + m["title_gap"] + 8
 
         if card.items:
             for i, item in enumerate(card.items):
@@ -824,7 +824,7 @@ class InfoCardRenderer:
                 ty += ih + m["item_gap"]
         elif card.subtitle:
             _draw(draw, (tx + nw, ty), card.subtitle, f["body"],
-                  (*s["sub"], int(220 * alpha)))
+                  (*s["sub"], int(205 * alpha)))
 
         return Image.alpha_composite(pil, layer)
 
@@ -898,15 +898,15 @@ class InfoCardRenderer:
             _, th = get_text_size(line or "A", title_font)
             title_bottom += th + 2
 
-        content_top = max(badge_y + badge_d, title_bottom) + 6
+        content_top = max(badge_y + badge_d, title_bottom) + 12
 
         if m["subtitle_show"] and subtitle:
             subtitle_color = (*s["sub"], int(255 * alpha * m["subtitle_alpha"]))
             _draw(draw, (title_x, content_top), subtitle, subtitle_font, subtitle_color)
             _, sh = get_text_size(subtitle, subtitle_font)
-            ty = content_top + sh + m["item_gap"] + 2
+            ty = content_top + sh + m["item_gap"] + 8
         else:
-            ty = content_top + m["item_gap"] + 2
+            ty = content_top + m["item_gap"] + 8
 
         if list_num:
             _draw(draw, (tx, ty), list_num, f["number"], (*s["num"], int(230 * alpha)))
@@ -922,12 +922,12 @@ class InfoCardRenderer:
             dw, _ = get_text_size(dot, f["body"])
             self._draw_hl(draw, item, text_x + dw, ty, f["body"], s["item"], card.highlight_words, s["accent"])
             _, ih = get_text_size(item or "A", f["body"])
-            ty += max(ih, nh) + m["item_gap"] - (0 if idx else 2)
+            ty += max(ih, nh) + m["item_gap"] + 2
 
         if answer_text:
-            ty += 4
+            ty += 10
             tag_font = self._scaled_font(f["label"], 0.92)
-            answer_font = self._scaled_font(f["body"], 1.02)
+            answer_font = self._scaled_font(f["body"], 1.05)
             label = answer_label or "提示"
             lw, lh = get_text_size(label, tag_font)
             chip_h = lh + 6
@@ -972,7 +972,7 @@ class InfoCardRenderer:
         if card.title:
             self._draw_hl(draw, card.title, tx, ty, title_font, s["title"], card.highlight_words, s["accent"])
             _, th = get_text_size(card.title or "A", title_font)
-            ty += th + m["title_gap"]
+            ty += th + m["title_gap"] + 4
 
         content_w = self.card_w - m["padding_x"] * 2
         divider_gap = 12
@@ -1308,14 +1308,14 @@ class InfoCardRenderer:
         desc_w = 0
         if card.description:
             desc_w, desc_h = get_text_size(card.description, fonts["desc"])
-            total_h += desc_h + 12
+            total_h += desc_h + 18
             max_w = max(max_w, desc_w)
 
-        panel = [x - 26, y - 22, x + max_w + 42, y + total_h + 22]
+        panel = [x - 28, y - 24, x + max_w + 48, y + total_h + 26]
         draw.rounded_rectangle(panel, radius=30, fill=(7, 12, 18, int(252 * alpha)))
         draw.rounded_rectangle(panel, radius=30, outline=(*s["border"], int(110 * alpha)), width=1)
 
-        x += 8
+        x += 12
 
         if card.label:
             label_w, label_h = get_text_size(card.label, fonts["label"])
@@ -1325,18 +1325,18 @@ class InfoCardRenderer:
             _draw(draw, (x + 9, y + 2), card.label, fonts["label"],
                   ((8, 13, 18, ta)))
             _, lh = get_text_size(card.label, fonts["label"])
-            y += lh + 14
+            y += lh + 18
 
         for line in title_lines:
             self._draw_hl(draw, line, x, y, fonts["big_title"],
                           s["title"], card.highlight_words, s["num"])
             _, lh = get_text_size(line or "A", fonts["big_title"])
-            y += lh + 4
+            y += lh + 6
 
         if card.description:
-            y += 14
+            y += 18
             _draw(draw, (x, y), card.description, fonts["desc"],
-                  ((236, 240, 236, ta)))
+                  ((*s["sub"], ta)))
 
         return Image.alpha_composite(pil, layer)
 

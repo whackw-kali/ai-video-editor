@@ -8,10 +8,10 @@ theme:
 config_overrides:
   subtitle:
     highlight_color: [224, 116, 124]
-    upcoming_color: [184, 156, 156]
+    upcoming_color: [152, 135, 139]
     bg_color: [20, 11, 14]
-    bg_alpha: 0.82
-    bar_height_ratio: 0.118
+    bg_alpha: 0.90
+    bar_height_ratio: 0.108
   infocard:
     font_preset: emotional
     structure_animation_preset: emotional_bloom
@@ -29,7 +29,7 @@ config_overrides:
     big_font_size: 70
     top_margin: 64
     left_margin: 24
-    desc_font_size: 20
+    desc_font_size: 18
 template_map:
   structure:
     list: emotional_glow

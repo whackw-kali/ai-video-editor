@@ -8,10 +8,10 @@ theme:
 config_overrides:
   subtitle:
     highlight_color: [92, 183, 232]
-    upcoming_color: [155, 168, 186]
+    upcoming_color: [132, 142, 156]
     bg_color: [14, 18, 24]
-    bg_alpha: 0.76
-    bar_height_ratio: 0.098
+    bg_alpha: 0.88
+    bar_height_ratio: 0.096
   infocard:
     font_preset: youth
     structure_animation_preset: podcast_drift
@@ -30,7 +30,7 @@ config_overrides:
     big_font_size: 62
     top_margin: 68
     left_margin: 30
-    desc_font_size: 18
+    desc_font_size: 17
 template_map:
   structure:
     list: podcast_note

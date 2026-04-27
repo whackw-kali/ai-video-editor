@@ -8,10 +8,10 @@ theme:
 config_overrides:
   subtitle:
     highlight_color: [146, 217, 191]
-    upcoming_color: [170, 182, 177]
+    upcoming_color: [136, 148, 145]
     bg_color: [7, 12, 14]
-    bg_alpha: 0.92
-    bar_height_ratio: 0.118
+    bg_alpha: 0.95
+    bar_height_ratio: 0.108
   infocard:
     font_preset: education
     structure_animation_preset: knowledge_unfold
@@ -29,7 +29,7 @@ config_overrides:
     big_font_size: 70
     top_margin: 62
     left_margin: 26
-    desc_font_size: 19
+    desc_font_size: 18
 template_map:
   structure:
     list: knowledge_slate

@@ -34,9 +34,9 @@ def run_test():
 
     styled_config, styled_cards, preset = apply_style_preset(config, cards, "business")
     assert preset["name"] == "business"
-    assert styled_config["subtitle"]["highlight_color"] == [92, 138, 204]
-    assert styled_config["subtitle"]["upcoming_color"] == [150, 165, 188]
-    assert styled_config["subtitle"]["bar_height_ratio"] == 0.102
+    assert styled_config["subtitle"]["highlight_color"] == [125, 188, 226]
+    assert styled_config["subtitle"]["upcoming_color"] == [136, 146, 160]
+    assert styled_config["subtitle"]["bar_height_ratio"] == 0.100
     assert styled_config["infocard"]["font_preset"] == "business"
     assert styled_config["infocard"]["border_radius"] == 12
     assert styled_config["infocard"]["structure_animation_preset"] == "business_glide"
@@ -52,7 +52,7 @@ def run_test():
 
     knowledge_config, knowledge_cards, knowledge_preset = apply_style_preset(config, cards, "knowledge")
     assert knowledge_preset["name"] == "knowledge"
-    assert knowledge_config["infocard"]["width_ratio"] == 0.39
+    assert knowledge_config["infocard"]["width_ratio"] == 0.40
     assert knowledge_cards[1].template == "knowledge_slate"
 
     # auto 不应改动配置或卡片

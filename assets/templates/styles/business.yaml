@@ -7,11 +7,11 @@ theme:
   trigger: business
 config_overrides:
   subtitle:
-    highlight_color: [92, 138, 204]
-    upcoming_color: [150, 165, 188]
+    highlight_color: [125, 188, 226]
+    upcoming_color: [136, 146, 160]
     bg_color: [12, 15, 21]
-    bg_alpha: 0.90
-    bar_height_ratio: 0.102
+    bg_alpha: 0.94
+    bar_height_ratio: 0.100
   infocard:
     font_preset: business
     structure_animation_preset: business_glide
@@ -29,7 +29,7 @@ config_overrides:
     big_font_size: 76
     top_margin: 52
     left_margin: 26
-    desc_font_size: 17
+    desc_font_size: 16
 template_map:
   structure:
     list: business_brief
