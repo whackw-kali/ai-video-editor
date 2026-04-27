@@ -3,7 +3,7 @@ style: quote
 font_preset: emotional
 animation_preset: emotional_bloom
 surface:
-  alpha: 0.80
+  alpha: 0.90
   radius: 28
   border_width: 0
 spacing:
@@ -20,5 +20,4 @@ title:
 subtitle:
   show: true
   font_scale: 0.80
-  alpha: 0.68
-
+  alpha: 0.82

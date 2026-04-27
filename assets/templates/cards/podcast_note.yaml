@@ -3,7 +3,7 @@ style: quote
 font_preset: youth
 animation_preset: podcast_drift
 surface:
-  alpha: 0.76
+  alpha: 0.90
   radius: 24
   border_width: 0
 spacing:
@@ -20,5 +20,4 @@ title:
 subtitle:
   show: true
   font_scale: 0.82
-  alpha: 0.70
-
+  alpha: 0.82

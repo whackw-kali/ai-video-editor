@@ -3,7 +3,7 @@ style: highlight
 font_preset: tech
 animation_preset: tech_signal
 surface:
-  alpha: 0.74
+  alpha: 0.90
   radius: 14
   border_width: 1
 spacing:
@@ -20,4 +20,3 @@ trigger_badge:
 title:
   max_lines: 1
   font_scale: 1.04
-

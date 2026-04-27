@@ -210,31 +210,25 @@ class InfoCardRenderer:
         if alpha > 0.12:
             surface_alpha = max(surface_alpha, 248)
 
-        bg_main = self._blend_color(style["bg"], (2, 5, 10), 0.18 if layer == "trigger" else 0.12)
+        bg_main = self._blend_color(style["bg"], (3, 7, 12), 0.24 if layer == "trigger" else 0.18)
         draw.rounded_rectangle(rect, radius=radius, fill=(*bg_main, surface_alpha))
 
-        inner_border = self._blend_color(style["border"], (255, 255, 255), 0.28)
+        inner_border = self._blend_color(style["border"], (255, 255, 255), 0.18)
         if border_width > 0:
             draw.rounded_rectangle(
                 rect,
                 radius=radius,
-                outline=(*inner_border, int(208 * alpha)),
+                outline=(*inner_border, int(182 * alpha)),
                 width=border_width,
             )
 
         if accent_side == "left":
-            accent_w = 6
-            accent = self._blend_color(style["accent"], (255, 255, 255), 0.08)
+            accent_w = 5
+            accent = self._blend_color(style["accent"], (255, 255, 255), 0.04)
             draw.rounded_rectangle(
-                [x1, y1 + radius // 2, x1 + accent_w, y2 - radius // 2],
+                [x1 + 12, y1 + 14, x1 + 12 + accent_w, y2 - 14],
                 radius=accent_w // 2 + 1,
                 fill=(*accent, int(255 * alpha)),
-            )
-        elif accent_side == "top":
-            draw.rounded_rectangle(
-                [x1 + 18, y1 + 14, x1 + 48, y1 + 19],
-                radius=3,
-                fill=(*style["accent"], int(236 * alpha)),
             )
 
     def _template(self, card: InfoCard) -> dict:
@@ -769,7 +763,7 @@ class InfoCardRenderer:
 
         rect = [x, y, x + self.card_w, y + card_h]
         self._draw_card_surface(draw, rect, m["radius"], ba / 255.0, s, m["border_width"],
-                                layer=getattr(card, "layer", "structure"), accent_side="top")
+                                layer=getattr(card, "layer", "structure"), accent_side=None)
 
         tx = x + m["padding_x"]
         ty = y + m["padding_y"]
@@ -965,7 +959,7 @@ class InfoCardRenderer:
 
         rect = [x, y, x + self.card_w, y + card_h]
         self._draw_card_surface(draw, rect, m["radius"], ba / 255.0, s, m["border_width"],
-                                layer=getattr(card, "layer", "structure"), accent_side="top")
+                                layer=getattr(card, "layer", "structure"), accent_side=None)
 
         tx = x + m["padding_x"]
         ty = y + m["padding_y"]
@@ -1115,7 +1109,7 @@ class InfoCardRenderer:
 
         rect = [x, y, x + self.card_w, y + card_h]
         self._draw_card_surface(draw, rect, m["radius"], ba / 255.0, s, m["border_width"],
-                                layer=getattr(card, "layer", "structure"), accent_side="top")
+                                layer=getattr(card, "layer", "structure"), accent_side=None)
 
         tx = x + m["padding_x"]
         ty = y + m["padding_y"]
@@ -1239,7 +1233,7 @@ class InfoCardRenderer:
 
         rect = [x, y, x + self.card_w, y + card_h]
         self._draw_card_surface(draw, rect, m["radius"], ba / 255.0, s, m["border_width"],
-                                layer=getattr(card, "layer", "structure"), accent_side="top")
+                                layer=getattr(card, "layer", "structure"), accent_side=None)
 
         tx = x + m["padding_x"]
         ty = y + m["padding_y"]
@@ -1318,12 +1312,10 @@ class InfoCardRenderer:
             max_w = max(max_w, desc_w)
 
         panel = [x - 26, y - 22, x + max_w + 42, y + total_h + 22]
-        draw.rounded_rectangle(panel, radius=30, fill=(8, 13, 18, int(250 * alpha)))
-        draw.rounded_rectangle(panel, radius=30, outline=(*s["border"], int(128 * alpha)), width=1)
-        accent_bar = [panel[0] + 16, panel[1] + 16, panel[0] + 22, panel[3] - 16]
-        draw.rounded_rectangle(accent_bar, radius=3, fill=(*s["accent"], int(228 * alpha)))
+        draw.rounded_rectangle(panel, radius=30, fill=(7, 12, 18, int(252 * alpha)))
+        draw.rounded_rectangle(panel, radius=30, outline=(*s["border"], int(110 * alpha)), width=1)
 
-        x += 10
+        x += 8
 
         if card.label:
             label_w, label_h = get_text_size(card.label, fonts["label"])

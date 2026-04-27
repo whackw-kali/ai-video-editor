@@ -3,7 +3,7 @@ style: highlight
 font_preset: tech
 animation_preset: directional_slide
 surface:
-  alpha: 0.84
+  alpha: 0.92
   radius: 18
   border_width: 1
 spacing:

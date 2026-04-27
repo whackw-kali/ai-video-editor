@@ -3,7 +3,7 @@ style: highlight
 font_preset: tech
 animation_preset: soft_fade
 surface:
-  alpha: 0.78
+  alpha: 0.92
   radius: 18
   border_width: 1
 spacing:

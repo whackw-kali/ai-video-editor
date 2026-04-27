@@ -3,7 +3,7 @@ style: quote
 font_preset: education
 animation_preset: quote_build
 surface:
-  alpha: 0.89
+  alpha: 0.93
   radius: 22
   border_width: 0
 spacing:
@@ -23,5 +23,4 @@ title:
 subtitle:
   show: true
   font_scale: 0.82
-  alpha: 0.72
-
+  alpha: 0.82

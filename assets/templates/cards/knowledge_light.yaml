@@ -4,7 +4,7 @@ style: list
 font_preset: education
 animation_preset: soft_fade
 surface:
-  alpha: 0.82
+  alpha: 0.92
   radius: 16
   border_width: 1
   bg_lightness: 0.92    # 提示渲染器使用较亮背景（实现层可选读取）
