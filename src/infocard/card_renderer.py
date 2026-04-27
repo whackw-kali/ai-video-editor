@@ -715,7 +715,7 @@ class InfoCardRenderer:
 
     def _draw_trigger_badge(self, pil, card, side, y, card_h,
                             alpha, keyword, x_offset=0) -> Image.Image:
-        """在触发卡右上角绘制关键词角标（收进卡片内部，避免侵占上方间距）"""
+        """在触发卡右上角绘制更克制的关键词角标。"""
         s   = self._style(card.theme)
         m   = self._metrics(card)
         f   = self._fonts(card)
@@ -727,7 +727,7 @@ class InfoCardRenderer:
         # 计算角标文字和尺寸
         badge_text = f"{m['badge_prefix']}{keyword}"
         bw, bh = get_text_size(badge_text, f["label"])
-        bpad_x, bpad_y = 8, 4
+        bpad_x, bpad_y = 7, 3
         badge_w = bw + bpad_x * 2
         badge_h = bh + bpad_y * 2
 
@@ -735,16 +735,18 @@ class InfoCardRenderer:
         badge_x = cx + self.card_w - badge_w - 12
         badge_y = y + 10
 
-        # 胶囊背景
+        badge_fill = self._blend_color(s["bg"], (10, 18, 26), 0.22)
+        badge_border = self._blend_color(s["accent"], (255, 255, 255), 0.10)
         draw.rounded_rectangle(
             [badge_x, badge_y, badge_x + badge_w, badge_y + badge_h],
             radius=badge_h // 2,
-            fill=(*s["accent"], int(m["badge_alpha"] * alpha)),
+            fill=(*badge_fill, int(245 * alpha)),
+            outline=(*badge_border, int(210 * alpha)),
+            width=1,
         )
-        # 角标文字（白色）
         _draw(draw, (badge_x + bpad_x, badge_y + bpad_y),
               badge_text, f["label"],
-              (255, 255, 255, int(255 * alpha)))
+              (*s["accent"], int(255 * alpha)))
 
         return Image.alpha_composite(pil, layer)
 
@@ -941,6 +943,13 @@ class InfoCardRenderer:
             lw, lh = get_text_size(label, tag_font)
             chip_h = lh + 6
             chip_w = lw + 14
+            divider_y = ty - 6
+            divider_color = self._blend_color(s["border"], (255, 255, 255), 0.12)
+            draw.line(
+                [text_x, divider_y, x + self.card_w - m["padding_x"], divider_y],
+                fill=(*divider_color, int(168 * alpha)),
+                width=1,
+            )
             draw.rounded_rectangle(
                 [text_x, ty + 1, text_x + chip_w, ty + chip_h],
                 radius=chip_h // 2,
@@ -1334,11 +1343,13 @@ class InfoCardRenderer:
 
         if card.label:
             label_w, label_h = get_text_size(card.label, fonts["label"])
-            chip = [x, y - 2, x + label_w + 18, y + label_h + 8]
-            draw.rounded_rectangle(chip, radius=(label_h + 10) // 2,
-                                   fill=(*s["accent"], int(212 * alpha)))
-            _draw(draw, (x + 9, y + 2), card.label, fonts["label"],
-                  ((8, 13, 18, ta)))
+            draw.line(
+                [x, y + label_h // 2 + 2, x + 20, y + label_h // 2 + 2],
+                fill=(*s["accent"], int(228 * alpha)),
+                width=3,
+            )
+            _draw(draw, (x + 28, y), card.label, fonts["label"],
+                  ((*s["accent"], ta)))
             _, lh = get_text_size(card.label, fonts["label"])
             y += lh + 18
 
