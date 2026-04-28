@@ -24,21 +24,11 @@ echo ""
 echo "▶ 升级 pip..."
 pip install --upgrade pip -q
 
-# 4. 安装核心依赖（分批安装，避免冲突）
+# 4. 安装核心依赖
 echo ""
-echo "▶ 安装基础依赖（gradio, opencv, pillow...）"
-pip install gradio>=4.0.0 opencv-python>=4.8.0 Pillow>=10.0.0 numpy pyyaml tqdm requests openai -q
-echo "✅ 基础依赖安装完成"
-
-echo ""
-echo "▶ 安装 faster-whisper（语音转录）..."
-pip install faster-whisper -q
-echo "✅ faster-whisper 安装完成"
-
-echo ""
-echo "▶ 安装 mediapipe（人脸/手势检测）..."
-pip install mediapipe -q
-echo "✅ mediapipe 安装完成"
+echo "▶ 安装 requirements.txt 中的依赖..."
+pip install -r requirements.txt -q
+echo "✅ requirements.txt 依赖安装完成"
 
 echo ""
 echo "========================================"

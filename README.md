@@ -34,6 +34,7 @@
 
 - Python 3.10+
 - ffmpeg（音视频合并必需）
+- 建议使用项目虚拟环境：`/Users/june/claudeMov/ai-video-editor/venv`
 
 ```bash
 brew install ffmpeg   # macOS
@@ -49,8 +50,33 @@ brew install ffmpeg   # macOS
 cd ~/claudeMov/ai-video-editor
 python3 -m venv venv
 source venv/bin/activate
-pip install gradio opencv-python Pillow numpy pyyaml tqdm requests openai faster-whisper mediapipe
+pip install -r requirements.txt
 ```
+
+### 依赖说明
+
+项目核心 Python 依赖由 [requirements.txt](/Users/june/claudeMov/ai-video-editor/requirements.txt) 管理，主要包括：
+
+- `faster-whisper` / `openai-whisper`
+  本地字幕转录、词级时间戳、碎段合并
+- `gradio`
+  Web UI
+- `opencv-python` / `mediapipe`
+  人脸检测、手势检测、画面分析、视频逐帧处理
+- `Pillow`
+  卡片、标题、字幕的图形绘制
+- `moviepy` / `imageio-ffmpeg`
+  预处理和部分视频拼接辅助
+- `openai` / `requests`
+  调用 DeepSeek / OpenAI / Qwen / MiniMax 等外部 API
+- `torch`
+  Whisper / 相关推理依赖
+
+首次运行还需要：
+- `ffmpeg`
+  音视频合成、编码输出、部分剪辑收尾
+- MediaPipe 模型文件
+  首次使用手势 / 人脸检测时自动下载并缓存
 
 ---
 
@@ -221,9 +247,77 @@ Trigger 对齐与自动修正
 
 ---
 
+## 🧠 大模型用在哪里
+
+这个项目不是“所有环节都靠大模型”，而是**本地识别 + 规则策略 + 大模型增强**的混合架构。
+
+### 使用大模型的环节
+
+1. **AI 信息卡生成**
+- 文件：[src/ai_generator/card_generator.py](/Users/june/claudeMov/ai-video-editor/src/ai_generator/card_generator.py)
+- 能力：
+  - 根据字幕全文生成标题卡 / 结构卡 / 提示卡
+  - 提炼主题、关键结论、答案行
+  - 根据用户偏好调整卡片密度、表达强度、自动策略
+- 支持：
+  - DeepSeek
+  - OpenAI
+  - Qwen
+
+2. **AI 配乐生成**
+- 文件：[src/ai_generator/music_generator.py](/Users/june/claudeMov/ai-video-editor/src/ai_generator/music_generator.py)
+- 能力：
+  - 根据字幕情绪和内容调用 MiniMax Music 生成背景音乐
+
+### 不使用大模型、而是本地完成的环节
+
+- Whisper / Faster-Whisper 字幕转录
+- 人脸检测、手势检测、指向判断
+- 智能节奏优化（静音 / 停顿 / 重说检测）
+- Trigger 对齐、防剧透、时机和侧位策略
+- 风格推荐、模板匹配、背景自适应配色
+- 卡片渲染、字幕渲染、人物美化、光线处理
+
+### 为什么这样设计
+
+- **成本可控**：高频视频处理环节尽量本地完成，不把每一帧和每一个策略判断都交给 API
+- **稳定可复现**：时机、手势、布局、渲染这些环节更适合确定性规则
+- **大模型只做高价值理解**：把 API 成本集中在“理解字幕内容、生成卡片内容、补充配乐创意”这些最值钱的地方
+
+---
+
 ## 🏗️ 技术架构
 
 整体是“策略层 + 模板层 + 渲染层”的结构，不是单一脚本堆逻辑。
+
+## 🛠️ 关键技术栈
+
+从实现层看，这个项目的关键技术不是单一模型，而是一条组合流水线：
+
+- **字幕识别**
+  - Faster-Whisper / Whisper
+- **视觉分析**
+  - OpenCV
+  - MediaPipe
+- **视频预处理与后处理**
+  - FFmpeg
+  - MoviePy
+  - imageio-ffmpeg
+- **视觉渲染**
+  - Pillow
+  - OpenCV
+- **AI 内容理解**
+  - DeepSeek / OpenAI / Qwen
+- **AI 配乐**
+  - MiniMax Music
+- **交互界面**
+  - Gradio
+
+可以把它理解成：
+
+`Whisper + MediaPipe + OpenCV + Pillow + FFmpeg + 大模型 API + Gradio`
+
+共同组成的 AI 视频包装系统。
 
 ### 1. 入口层
 
@@ -333,10 +427,9 @@ flowchart TD
 | 主题 | 适用场景 | 主色 |
 |------|---------|------|
 | `tech` | 技术/AI/编程/工具 | 蓝色 |
-| `tutorial` | 教程/步骤/操作指南 | 绿色 |
-| `inspirational` | 励志/成长/目标 | 橙色 |
-| `emotional` | 情感/回忆/感悟 | 紫色 |
-| `celebration` | 庆祝/生日/节日 | 粉色 |
+| `knowledge` | 知识/观点/解读 | 青蓝 |
+| `emotional` | 情感/感悟/人物故事 | 暖橙 / 柔和暖色 |
+| `podcast` | 口播 / 访谈 / 聊天 | 冷灰蓝 |
 | `business` | 商业/管理/职场 | 蓝灰 |
 | `default` | 通用 | 青色 |
 
@@ -385,7 +478,7 @@ flowchart TD
 | 服务商 | 申请地址 | 说明 |
 |--------|---------|------|
 | DeepSeek（推荐） | [platform.deepseek.com](https://platform.deepseek.com) | 性价比最高 |
-| OpenAI GPT-4o | [platform.openai.com](https://platform.openai.com) | 效果最好 |
+| OpenAI GPT-4o / GPT-4.1 | [platform.openai.com](https://platform.openai.com) | 效果稳定，复杂内容理解较强 |
 | 阿里云 Qwen | [dashscope.aliyuncs.com](https://dashscope.aliyuncs.com) | 国内访问稳定 |
 
 ### 自动配乐
@@ -477,9 +570,9 @@ ai-video-editor/
 │   ├── default.yaml           # 全局配置（字幕/美化/检测/输出）
 │   └── cards_example.yaml     # 信息卡配置示例
 ├── src/
-│   ├── video_processor.py     # 核心处理流水线（v4）
+│   ├── video_processor.py     # 核心处理流水线（预处理 / AI / 渲染 / 输出）
 │   ├── subtitle/
-│   │   ├── whisper_transcriber.py   # Whisper 转录 + AI 字幕校正
+│   │   ├── whisper_transcriber.py   # Whisper 转录 + 字幕后处理 / 词典纠错
 │   │   └── subtitle_renderer.py     # 字幕渲染（词级高亮）
 │   ├── infocard/
 │   │   ├── card_data.py             # 数据结构（InfoCard / TitleCard）
@@ -502,7 +595,7 @@ ai-video-editor/
 │       ├── style_presets.py         # 整片风格联动
 │       ├── style_recommender.py     # 自动风格推荐 + 背景自适应配色
 │       ├── template_matcher.py      # 自动模板匹配
-│       ├── card_qa.py               # 卡片质量自检 + 风险报告
+│       ├── card_qa.py               # 卡片质量自检 + 风险报告 + 常见问题自动修正
 │       └── config_loader.py
 ├── assets/
 │   ├── fonts/
