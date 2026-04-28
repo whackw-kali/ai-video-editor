@@ -285,18 +285,45 @@ Trigger 对齐与自动修正
 ### 6. 架构示意
 
 ```mermaid
-flowchart LR
-  A["Input Video"] --> B["Smart Pacing Preprocess"]
-  B --> C["Whisper + Subtitle Postprocess"]
-  C --> D["AI Card Generation"]
-  C --> E["Gesture / Face Analysis"]
-  D --> F["Trigger Alignment + QA Auto Fix"]
+flowchart TD
+  A["输入视频 / Input Video"]
+
+  subgraph P["预处理与识别层"]
+    B["智能节奏优化\n长静音 / 长停顿 / 重说 / 转场修复"]
+    C["Whisper 转录 + 字幕后处理\n词级时间戳 / 碎段合并 / 词典纠错"]
+    D["人脸 / 手势分析\nFaceTracker + GestureTracker"]
+  end
+
+  subgraph S["内容理解与策略层"]
+    E["AI 卡片生成\n标题卡 / 结构卡 / 提示卡"]
+    F["Trigger 对齐与自动修正\n首次提及优先 / 防剧透 / QA Auto Fix"]
+    G["风格推荐与模板匹配\nStyle Recommender + Template Matcher"]
+  end
+
+  subgraph V["视觉系统层"]
+    H["风格 / 模板 / 字体 / 动效 / 配色\nStyle Presets + Card Templates + Font Presets + Animation Presets"]
+  end
+
+  subgraph R["渲染与输出层"]
+    I["VideoProcessor 逐帧渲染\n标题卡 / 结构卡 / 提示卡 / 字幕 / 美化 / 光线"]
+    J["FFmpeg 音频合成与编码输出"]
+    K["质检报告 + 时间线预览"]
+  end
+
+  A --> B
+  A --> D
+  B --> C
+  C --> E
+  C --> F
+  D --> F
   E --> F
-  F --> G["Style Recommendation"]
-  G --> H["Template / Font / Animation / Color Presets"]
-  H --> I["Video Processor Frame Rendering"]
-  I --> J["FFmpeg Audio Mix + Final Export"]
-  I --> K["QA Report + Timeline Preview"]
+  F --> G
+  G --> H
+  H --> I
+  C --> I
+  D --> I
+  I --> J
+  I --> K
 ```
 
 ---
